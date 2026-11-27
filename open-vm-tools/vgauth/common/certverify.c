@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2011-2016, 2018-2019, 2021-2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -147,7 +148,6 @@ static int
 VerifyCallback(int ok,
                X509_STORE_CTX *ctx)
 {
-   int ret = ok;
    int certErr = X509_STORE_CTX_get_error(ctx);
    X509 *curCert = X509_STORE_CTX_get_current_cert(ctx);
    char nameBuf[512];
@@ -176,22 +176,11 @@ VerifyCallback(int ok,
            X509_verify_cert_error_string(certErr));
 
    if (!ok) {
-      switch (certErr) {
-         // self-signed is ok
-      case X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT:
-      case X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN:
-         g_debug("%s: allowing error %d\n", __FUNCTION__, certErr);
-         ret = 1;
-         break;
-      default:
-         g_warning("%s: error '%s' (%d) treated as failure\n",
-                   __FUNCTION__, X509_verify_cert_error_string(certErr),
-                   certErr);
-         break;
-      }
+      g_warning("%s: error '%s' (%d) treated as failure\n",
+                __FUNCTION__, X509_verify_cert_error_string(certErr), certErr);
    }
 
-   return ret;
+   return ok;
 }
 
 
@@ -715,6 +704,12 @@ CertVerify_CertChain(const char *pemLeafCert,
       g_warning("%s: unable to init x509 store context\n", __FUNCTION__);
       goto done;
    }
+
+   /*
+    * Allow intermediate certificates in the trust store (aliasStore) to serve
+    * as trust anchors.
+    */
+   X509_STORE_CTX_set_flags(verifyCtx, X509_V_FLAG_PARTIAL_CHAIN);
 
    /*
     * Set the trusted list.  Anything self-signed needs to be here.

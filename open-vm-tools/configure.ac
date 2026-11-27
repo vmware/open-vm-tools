@@ -820,7 +820,7 @@ AC_ARG_WITH([tirpc],
    [],
    [with_tirpc=auto])
 
-# Make sure we are building with openssl 1.0.1 and above so that
+# Make sure we are building with openssl 1.0.2 and above so that
 # we use only TLSv1_2.
 
 if test "$enable_vgauth" = "yes" ; then
@@ -829,7 +829,7 @@ if test "$enable_vgauth" = "yes" ; then
                     [SSL],
                     [openssl],
                     [],
-                    [1.0.1],
+                    [1.0.2],
                     [],
                     [BIO_new_file],
                     [],
