@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2011-2016,2019-2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -2136,6 +2137,15 @@ ServiceProtoValidateSamlBearerToken(ServiceConnection *conn,
    char *tokenStr = NULL;
    ServiceAliasInfo *ai = NULL;
 
+   if (req->reqData.validateSamlBToken.hostVerified &&
+       !ServiceNetworkIsConnectionPrivateSuperUser(conn)) {
+      Warning("%s: Unauthorized validation request for hostVerified SAML "
+              "bearer token from user %s\n",
+              __FUNCTION__, conn->userName);
+      err = VGAUTH_E_PERMISSION_DENIED;
+      goto reply;
+   }
+
    /*
     * The validate code will do argument validation.
     */
@@ -2172,6 +2182,8 @@ ServiceProtoValidateSamlBearerToken(ServiceConnection *conn,
       Debug("%s: skipping token creation\n", __FUNCTION__);
    }
 #endif
+
+reply:
    if (err != VGAUTH_E_OK) {
       Audit_Event(FALSE,
                   SU_(validate.samlBearer.fail,
