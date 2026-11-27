@@ -35,6 +35,7 @@
 #ifdef _WIN32
 #include <wincrypt.h>
 #include "w32Messages.h"
+#include "vm_legal.h"
 #endif
 #include "conf.h"
 #include "err.h"
@@ -123,7 +124,6 @@ exit:
 #define POWERSHELL_GPO_REG_KEY \
         "Software\\Policies\\Microsoft\\Windows\\PowerShell"
 #define POWERSHELL_GPO_EXEC_POLICY "ExecutionPolicy"
-#define VMTOOLS_SIGNER L"Broadcom Inc"
 #define POWERSHELL_EXEC_POLICY_ALLSIGNED "AllSigned"
 #define VMW_CERT_ENCODING (X509_ASN_ENCODING | PKCS_7_ASN_ENCODING)
 
@@ -228,7 +228,7 @@ VMTools_IsScriptSignerCertPresent()
 {
    HCERTSTORE trustedPublisher;
    static const wchar_t *certStoreW = L"TrustedPublisher";
-   static const wchar_t *certSubjectW = VMTOOLS_SIGNER;
+   static const wchar_t *certSubjectW = UTF16_COMPANY_SIGNER_NAME;
    PCCERT_CONTEXT certContext;
 
    trustedPublisher = CertOpenStore(CERT_STORE_PROV_SYSTEM_W,

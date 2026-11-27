@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 1998-2016,2018,2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 1998-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -16,7 +17,6 @@
  *
  *********************************************************/
 
-
 /*
  * system.h --
  *
@@ -31,6 +31,7 @@
 #include "vm_basic_types.h"
 #ifdef _WIN32
 #include "dbllnklst.h"
+#include "systemVerifyWin32.h"
 #endif
 #include "unicode.h"
 
@@ -77,7 +78,6 @@ void System_SetFocusedWindow(HWND windowToFocus, Bool force);
 Bool System_EnableDesktopComposition(BOOL enabled);
 LPWSTR System_GetImageFilePathForWindow(HWND hwnd);
 HANDLE System_OpenProcessForHWND(DWORD mask, BOOL inherit, HWND hwnd);
-LONG System_VerifyTrust(const char *filePath);
 LPWSTR System_GetProcessCmdLine(DWORD pId);
 #endif
 
