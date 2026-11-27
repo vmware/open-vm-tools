@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2016-2024 Broadcom. All Rights Reserved.
+ * Copyright (c) 2016-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -1435,34 +1435,17 @@ VerifySAMLToken(const gchar *token,
    xmlDocPtr doc = NULL;
    int retCode = FALSE;
    gboolean bRet;
-   /*
-    * If we want to set extra options, use this path.
-    */
-#if PARSE_WITH_OPTIONS
-   xmlParserCtxtPtr parseCtx = NULL;
-
-   parseCtx = xmlCreateDocParserCtxt(token);
 
    /*
-    * Don't allow extra stuff to be pulled off the net.
-    * The schema validation should prevent this from getting
-    * through, but it might still be nice to prevent network issues
-    * from slowing things down.
-    */
-   xmlCtxtUseOptions(parseCtx, XML_PARSE_NONET);
-   doc = xmlCtxtReadMemory(parseCtx,
-                           token,
-                           strlen(token),
-                           NULL, NULL, 0);
-#else
-   /*
-    * Tell libxml to substitute the entities (XML_PARSE_NOENT).
-    * Tell libxml to load the external DTD (XML_PARSE_DTDLOAD).
-    * Tell libxml to add default attributes from the DTD (XML_PARSE_DTDATTR).
+    * Tell libxml to:
+    *  - substitute the entities (XML_PARSE_NOENT).
+    *  - load the external DTD (XML_PARSE_DTDLOAD).
+    *  - add default attributes from the DTD (XML_PARSE_DTDATTR).
+    *  - forbid network access (XML_PARSE_NONET).
     */
    doc = xmlReadMemory(token, (int)strlen(token), NULL, NULL,
-                       XML_PARSE_NOENT | XML_PARSE_DTDATTR | XML_PARSE_DTDLOAD);
-#endif
+                       XML_PARSE_NOENT | XML_PARSE_DTDATTR | XML_PARSE_DTDLOAD |
+                       XML_PARSE_NONET);
    if ((NULL == doc) || (xmlDocGetRootElement(doc) == NULL)) {
       g_warning("Failed to parse document\n");
       goto done;
@@ -1501,11 +1484,6 @@ VerifySAMLToken(const gchar *token,
 
    retCode = TRUE;
 done:
-#if PARSE_WITH_OPTIONS
-   if (NULL != parseCtx) {
-      xmlFreeParserCtxt(parseCtx);
-   }
-#endif
    if (!retCode && (NULL != subject)) {
       g_free(*subject);
       *subject = NULL;
