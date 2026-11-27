@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 1998-2019 VMware, Inc. All rights reserved.
+ * Copyright (c) 1998-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -173,7 +174,7 @@ HgfsServerPolicy_Init(HgfsInvalidateObjectsFunc invalidateObjects,  // Unused
    DblLnkLst_Init(&myState.shares);
 
    /* For the guest, we hard code a "root" share */
-   rootShare = (HgfsSharedFolder *)malloc(sizeof *rootShare);
+   rootShare = calloc(1, sizeof *rootShare);
    if (!rootShare) {
       LOG(4, ("HgfsServerPolicy_Init: memory allocation failed\n"));
       return FALSE;
@@ -195,6 +196,7 @@ HgfsServerPolicy_Init(HgfsInvalidateObjectsFunc invalidateObjects,  // Unused
    rootShare->pathLen = strlen(rootShare->path);
    rootShare->nameLen = strlen(rootShare->name);
    rootShare->handle = HGFS_INVALID_FOLDER_HANDLE;
+   rootShare->configOptions = HGFS_SHARE_FOLLOW_SYMLINKS;
 
    /* Add the root node to the end of the list */
    DblLnkLst_LinkLast(&myState.shares, &rootShare->links);
