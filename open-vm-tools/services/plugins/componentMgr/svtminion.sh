@@ -19,7 +19,7 @@ set -o pipefail
 # using bash for now
 # run this script as root, as needed to run Salt
 
-readonly SCRIPT_VERSION="2026.05.01"
+readonly SCRIPT_VERSION="2026.05.08"
 
 # definitions
 
@@ -298,6 +298,7 @@ esac
      echo "                     //my_path/my_salt_onedir"
      echo "                 if specific version of Salt Minion specified, -m"
      echo "                 then its appended to source, default[latest]"
+     echo "                 invalid value exits with code 126"
      echo "  -l, --loglevel  set log level for logging,"
      echo "                     silent error warning debug info"
      echo "                     default loglevel is warning"
@@ -305,6 +306,7 @@ esac
      echo "                     'latest' and four-digit major (e.g. 3006) pick"
      echo "                     newest GA onedir only; prerelease dirs need"
      echo "                     the exact directory name (e.g. 3008.0rc1)"
+     echo "                     invalid value exits with code 126"
      echo "  -n, --reconfig  salt-minion restarts after reading updated config"
      echo "  -q, --stop      stop salt-minion"
      echo "  -p, --start     start salt-minion (restarts salt-minion)"
@@ -1934,6 +1936,86 @@ _install_fn () {
 
 
 #
+# _validate_source_param
+#
+#   Validates the --source parameter value. Exits with scriptFailed (126)
+#   if the value is empty, contains control characters, contains shell
+#   injection characters, or does not match a recognised protocol prefix.
+#
+# Input:
+#   $1  raw SOURCE_PARAMS string (first word is extracted, matching _source_fn)
+#
+# Results:
+#   Returns 0 if valid; exits 126 via _error_log otherwise
+#
+
+_validate_source_param() {
+
+    local source_val="$1"
+
+    if [[ -z "${source_val}" ]]; then
+        _error_log "$0:${FUNCNAME[0]} Invalid --source: must not be empty"
+    fi
+
+    if [[ "${source_val}" =~ [[:cntrl:]] ]]; then
+        _error_log "$0:${FUNCNAME[0]} Invalid --source: contains control characters"
+    fi
+
+    if echo "${source_val}" | grep -qE '[`;|&<>]'; then
+        _error_log "$0:${FUNCNAME[0]} Invalid --source: contains disallowed characters"
+    fi
+
+    if echo "${source_val}" | grep -qE '^(https?|ftp)://'; then
+        if echo "${source_val}" | grep -q ' '; then
+            _error_log "$0:${FUNCNAME[0]} Invalid --source: URL must not contain whitespace"
+        fi
+        if ! echo "${source_val}" | grep -qE '^(https?|ftp)://[^/]+'; then
+            _error_log "$0:${FUNCNAME[0]} Invalid --source: URL has no host"
+        fi
+    elif echo "${source_val}" | grep -qE '^/|^file://'; then
+        # absolute local path or file URI
+        :
+    else
+        _error_log "$0:${FUNCNAME[0]} Invalid --source: '${source_val}' "\
+            "must start with http://, https://, ftp://, file://, or /"
+    fi
+
+    return 0
+}
+
+
+#
+# _validate_minion_version_param
+#
+#   Validates the --minionversion parameter value. Exits with scriptFailed
+#   (126) if the value does not match the expected Salt CalVer format.
+#
+#   Valid: latest, YYYY, YYYY.N, YYYY.N.N, YYYY.NrcN, YYYY.N.N-N
+#          (e.g. 3006, 3006.2, 3008.0, 3008.0rc1, 3004.2-1)
+#
+# Input:
+#   $1  raw MINION_VERSION_PARAMS string (first word is extracted)
+#
+# Results:
+#   Returns 0 if valid; exits 126 via _error_log otherwise
+#
+
+_validate_minion_version_param() {
+
+    local version_val="$1"
+
+    if ! echo "${version_val}" | \
+            grep -qE '^(latest|[0-9]{4}(\.[0-9]+(\.[0-9]+)*(rc[0-9]+|-[0-9]+)?)?)$'; then
+        _error_log "$0:${FUNCNAME[0]} Invalid --minionversion: '${version_val}'. "\
+            "Must be 'latest', a major version (e.g. 3006), "\
+            "or a full version (e.g. 3006.2, 3008.0rc1)"
+    fi
+
+    return 0
+}
+
+
+#
 #  _source_fn
 #
 #   Set the location to retrieve the Salt Minion from
@@ -2412,7 +2494,7 @@ while true; do
         -j | --source )
             SOURCE_FLAG=1;
             shift;
-            SOURCE_PARAMS="$*";
+            SOURCE_PARAMS="$1";
             ;;
         -l | --loglevel )
             LOG_LEVEL_FLAG=1;
@@ -2422,7 +2504,7 @@ while true; do
         -m | --minionversion )
             MINION_VERSION_FLAG=1;
             shift;
-            MINION_VERSION_PARAMS="$*";
+            MINION_VERSION_PARAMS="$1";
             ;;
         -n | --reconfig )
             RECONFIG_FLAG=1;
@@ -2497,12 +2579,14 @@ if [[ ${SOURCE_FLAG} -eq 1 ]]; then
     CLI_ACTION=1
     LOG_ACTION="install"
     # ensure this is processed before install
+    _validate_source_param "${SOURCE_PARAMS}"
     _source_fn "${SOURCE_PARAMS}"
     retn=$?
 fi
 if [[ ${MINION_VERSION_FLAG} -eq 1 ]]; then
     CLI_ACTION=1
     # ensure this is processed before install
+    _validate_minion_version_param "${MINION_VERSION_PARAMS}"
     _set_install_minion_version_fn "${MINION_VERSION_PARAMS}"
     retn=$?
 fi
