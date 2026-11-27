@@ -208,6 +208,9 @@ VMTools_WrapArray(gconstpointer data,
                   guint elemSize,
                   guint count);
 
+gboolean
+VMTools_IsSafeScriptArg(const gchar *arg);
+
 G_END_DECLS
 
 /** @} */
