@@ -1435,17 +1435,28 @@ VerifySAMLToken(const gchar *token,
    xmlDocPtr doc = NULL;
    int retCode = FALSE;
    gboolean bRet;
-
    /*
     * Tell libxml to:
     *  - substitute the entities (XML_PARSE_NOENT).
-    *  - load the external DTD (XML_PARSE_DTDLOAD).
-    *  - add default attributes from the DTD (XML_PARSE_DTDATTR).
     *  - forbid network access (XML_PARSE_NONET).
     */
+   int options = XML_PARSE_NOENT | XML_PARSE_NONET;
+
+#if (LIBXML_VERSION >= 21300)
+   /*
+    * Refer to bug 3660650: libxml2 2.13 introduced a new parser option,
+    * XML_PARSE_NO_XXE, which disables loading of external entities and DTDs.
+    * For libxml2 versions >= 2.13, explicitly enable this option to disable
+    * such loading.
+    * For libxml2 versions < 2.13, where the XML_PARSE_NO_XXE option is not
+    * supported, xmlsec1 prevents the external entity loading by overriding
+    * libxml2's default external entity loader.
+    */
+   options |= XML_PARSE_NO_XXE;
+#endif
+
    doc = xmlReadMemory(token, (int)strlen(token), NULL, NULL,
-                       XML_PARSE_NOENT | XML_PARSE_DTDATTR | XML_PARSE_DTDLOAD |
-                       XML_PARSE_NONET);
+                       options);
    if ((NULL == doc) || (xmlDocGetRootElement(doc) == NULL)) {
       g_warning("Failed to parse document\n");
       goto done;
