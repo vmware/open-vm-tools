@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2019-2022 VMware, Inc. All rights reserved.
+ * Copyright (c) 2019-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -61,6 +62,7 @@
 #include "rpcout.h"
 #include "poll.h"
 #ifdef OPEN_VM_TOOLS
+#include "vmci_defs.h"
 #include "vmci_sockets.h"
 #else
 #include "vsockCommon.h"
@@ -2232,6 +2234,7 @@ VmxConnectCb(AsyncSocket *asock,  // IN
              void *clientData)    // IN
 {
    int fd = AsyncSocket_GetFd(asock);
+   uint32 cid;
    int res;
 
    g_debug("Entering %s.\n", __FUNCTION__);
@@ -2254,6 +2257,20 @@ VmxConnectCb(AsyncSocket *asock,  // IN
 
    if (AsyncSocket_GetState(asock) != AsyncSocketConnected) {
       g_info("VMX connection %d is not in connected state.\n", fd);
+      goto error;
+   }
+
+   res = AsyncSocket_GetRemoteVMCIAddress(asock, &cid, NULL);
+   if (res != ASOCKERR_SUCCESS) {
+      g_warning("AsyncSocket_GetRemoteVMCIAddress failed "
+                "on VMX connection %d: %s\n",
+                fd, AsyncSocket_Err2String(res));
+      goto error;
+   }
+
+   if (cid != VMCI_HOST_CONTEXT_ID) {
+      g_warning("Unexpected remote VMCI context ID %u found "
+                "on VMX connection %d\n", cid, fd);
       goto error;
    }
 
