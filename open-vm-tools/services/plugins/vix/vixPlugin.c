@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2008-2019, 2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2008-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -118,8 +119,6 @@ ToolsOnLoad(ToolsAppCtx *ctx)
    };
 
    RpcChannelCallback rpcs[] = {
-      { VIX_BACKDOORCOMMAND_RUN_PROGRAM,
-         FoundryToolsDaemonRunProgram, NULL, NULL, NULL, 0 },
       { VIX_BACKDOORCOMMAND_GET_PROPERTIES,
          FoundryToolsDaemonGetToolsProperties, NULL, NULL, 0 },
       { VIX_BACKDOORCOMMAND_COMMAND,

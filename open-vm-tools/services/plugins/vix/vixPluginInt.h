@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2008-2019 VMware, Inc. All rights reserved.
+ * Copyright (c) 2008-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -47,9 +48,6 @@ ToolsDaemonTcloMountHGFS(RpcInData *data);
 
 gboolean
 ToolsDaemonTcloReceiveVixCommand(RpcInData *data);
-
-gboolean
-FoundryToolsDaemonRunProgram(RpcInData *data);
 
 #if defined(__linux__) || defined(_WIN32)
 gboolean
