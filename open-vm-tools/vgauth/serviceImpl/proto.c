@@ -319,13 +319,23 @@ Proto_DumpRequest(ProtoRequest *req)
       Log("userName '%s'\n", req->reqData.createTicket.userName);
       break;
    case PROTO_REQUEST_VALIDATETICKET:
+#if VGAUTH_PROTO_TRACE
       Log("ticket '%s'\n", req->reqData.validateTicket.ticket);
+#else
+      Log("validate ticket\n");
+#endif
       break;
    case PROTO_REQUEST_REVOKETICKET:
+#if VGAUTH_PROTO_TRACE
       Log("ticket '%s'\n", req->reqData.revokeTicket.ticket);
+#else
+      Log("revoke ticket\n");
+#endif
       break;
    case PROTO_REQUEST_VALIDATE_SAML_BEARER_TOKEN:
+#if VGAUTH_PROTO_TRACE
       Debug("token '%s'\n", req->reqData.validateSamlBToken.samlToken);
+#endif
       Log("username '%s'\n", req->reqData.validateSamlBToken.userName);
       Log("validate Only '%s'\n",
             req->reqData.validateSamlBToken.validateOnly ? "TRUE" : "FALSE");
