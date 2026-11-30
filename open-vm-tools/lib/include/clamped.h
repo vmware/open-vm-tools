@@ -383,15 +383,24 @@ Clamped_UMul64(uint64 *out,  // OUT
       *out = MAX_UINT64;
       return FALSE;
    } else {
-      uint64 s1 = (aH * (uint64)bL) << 32;
-      uint64 s2 = (aL * (uint64)bH) << 32;
-      uint64 s3 = (aL * (uint64)bL);
+      uint64 s1H = aH * (uint64)bL;
+      uint64 s2H = aL * (uint64)bH;
+      uint64 s3L = aL * (uint64)bL;
       uint64 sum;
       Bool clamped;
 
-      ASSERT(s1 == 0 || s2 == 0);
-      sum = s1 + s2;
-      clamped = !Clamped_UAdd64(&sum, sum, s3);
+      ASSERT(s1H == 0 || s2H == 0);
+      sum = s1H | s2H;
+
+      if (UNLIKELY(sum > MAX_UINT32)) {
+         *out = MAX_UINT64;
+         return FALSE;
+      }
+
+      ASSERT((sum & ~MASK64(32)) == 0);
+      sum <<= 32;
+
+      clamped = !Clamped_UAdd64(&sum, sum, s3L);
 
       *out = sum;
       return !clamped;
