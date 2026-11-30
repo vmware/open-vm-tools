@@ -18,7 +18,12 @@
 sbin_PROGRAMS = mount.vmblock
 
 mount_vmblock_LDADD =
+mount_vmblock_LDADD += ../lib/vmCheck/libVmCheck.la
+mount_vmblock_LDADD += ../lib/backdoor/libBackdoor.la
+mount_vmblock_LDADD += ../lib/vmSignal/libVmSignal.la
+mount_vmblock_LDADD += ../lib/misc/libMisc.la
 mount_vmblock_LDADD += ../lib/stubs/libStubs.la
+mount_vmblock_LDADD += ../lib/string/libString.la
 
 mount_vmblock_SOURCES =
 mount_vmblock_SOURCES += vmblockmounter.c
