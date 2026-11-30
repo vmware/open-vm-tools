@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2007-2025 Broadcom. All Rights Reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -3670,8 +3670,7 @@ VixToolsDeleteObject(VixCommandRequestHeader *requestMsg)  // IN
          err = FoundryToolsDaemon_TranslateSystemErr();
          goto quit;
       }
-      resultBool = File_IsDirectory(pathName);
-      if (!resultBool) {
+      if (File_IsSymLink(pathName) || !File_IsDirectory(pathName)) {
          err = VIX_E_NOT_A_DIRECTORY;
          goto quit;
       }

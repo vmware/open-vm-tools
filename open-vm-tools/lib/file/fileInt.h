@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2007-2019, 2021 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -39,6 +40,15 @@
  * Max supported file size is 64 TB.
  */
 #define MAX_SUPPORTED_FILE_SIZE CONST64U(0x400000000000)
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#endif
+#if !defined(_WIN32) && defined(AT_FDCWD)
+#define FILE_HAVE_OPENAT 1
+#else
+#define FILE_HAVE_OPENAT 0
+#endif
 
 #if defined __linux__
 /*
@@ -176,6 +186,14 @@ int FileCreateDirectory(const char *pathName,
                        int mask);
 
 int FileRemoveDirectory(const char *pathName);
+
+#if FILE_HAVE_OPENAT
+Bool
+FileDeleteDirectoryTreeByFD(int dirFD);
+Bool
+FileDeleteDirectoryTreeNoFollow(const char *pathName,
+                                Bool contentOnly);
+#endif
 
 #define FileListDirectoryRobust(a, b)    File_ListDirectory((a), (b))
 #define FileAttributesRobust(a, b)       FileAttributes((a), (b))
