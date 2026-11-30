@@ -36,10 +36,10 @@
 ### Initialization
 ###
 
-TOOLS_VERSION="13.1.0"
+TOOLS_VERSION="13.1.10"
 AC_INIT(
    [open-vm-tools],
-   [13.1.0],
+   [13.1.10],
    [open-vm-tools-devel@lists.sourceforge.net])
 
 # In order to make this configure script auto-detect situations where
