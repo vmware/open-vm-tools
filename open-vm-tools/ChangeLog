@@ -1,3 +1,344 @@
+commit 2555e19ec0e7b9be4bcf9f436b79f08d2b68fc77
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:45:55 2026 -0800
+
+    Update copyright year to 2026
+    
+    - configure.ac
+    - lib/include/vmware/tools/utils.h
+    - libvmtools/vmtoolsMisc.c
+
+commit a2fb89c06f5d89688f4584a3f5156607b08a7df5
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    Change to common header file not applicable to open-vm-tools.
+
+commit 078bd2942fc9f1b3119f6c172395c0ad20b4a1a3
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    mount_vmblock: add validation of the mount arguments
+    
+    Add validation of the mount point and source directory arguments to the
+    vmblock mount helper, which now builds only on FreeBSD. The mount point is
+    opened one path segment at a time, and the file system is mounted through
+    the resulting directory handle.
+    
+    Update the Makefile to link the libraries needed for these checks.
+
+commit c3213e1b76b72b0398b55bea3ba4065757272512
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    vmware-user-suid-wrapper: Do not open /dev/uinput on ESXi
+    
+    Skip opening /dev/uinput when the virtual machine is running on ESXi, where
+    drag and drop is not supported and the device is not needed. Link
+    vmware-user-suid-wrapper with the libraries required for the host check.
+
+commit 11519e8bf66f2acc8e2bc7b66bff88ac717cad7d
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    Delete directory trees without following symbolic links
+    
+    On POSIX platforms that support openat(), delete directory trees using
+    directory file descriptors so that symbolic links are not followed. Other
+    platforms continue to delete by path. Also treat a symbolic link as not a
+    directory when handling the guest operation to delete a directory.
+
+commit 3a75afd1fd69f091bb80136cb47391694c5b5b39
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    Limit logging of tickets and tokens in VGAuth
+    
+    Log ticket and SAML bearer token values in VGAuth only when
+    VGAUTH_PROTO_TRACE is enabled.
+
+commit e0deae2bee38c95eabdfb2502325cc68b8d8c60b
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    vmware-user-suid-wrapper: pass the environment to vmtoolsd through a pipe
+    
+    vmware-user-suid-wrapper now starts vmtoolsd with an empty environment.
+    The caller's environment is sent through a pipe instead.
+    
+    vmtoolsd has a new --envFd option, and a matching envFD field in
+    ToolsAppCtx, for the descriptor of that pipe. After the initial start-up,
+    vmtoolsd reads the environment from the pipe, checks its size and format,
+    and then sets it. The descriptor is closed if the service is not the user
+    service.
+    
+    Also raise the maximum number of arguments that the wrapper can pass to
+    vmtoolsd.
+
+commit 54df16ab32f47be9523602f8fe9be7ee9eba6e51
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    Avoid closing file descriptors twice in Process_RunToComplete
+    
+    Reset the stdout and stderr file descriptors after they are closed in
+    Process_RunToComplete so that they are not closed again later.
+
+commit 05bd9abff599ce8366652c88fcdedee85d21bccc
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    [deployPkg] Verify the package location before deployment
+    
+    Check that the package to be deployed is located in the temporary
+    directory allocated for the deployment before starting it, and fail the
+    deployment otherwise. Also remove the package file without following
+    symbolic links.
+
+commit fcd7e8c9c6c58b7fb1d77fe9fbb3021309889fe3
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:11 2026 -0800
+
+    Upgrade the in-source jsmn to version 1.1.0
+    
+    Update the jsmn JSON parser source from version 1.0.0 to 1.1.0. jsmn 1.1.0
+    is a single-header library, so the parser implementation now lives in
+    jsmn.h, and jsmn.c includes it to provide the parser symbols.
+    
+    Add jsmn_decl.h, which includes jsmn.h with JSMN_HEADER defined, for source
+    files that only need the declarations. Update the users of jsmn in the
+    containerInfo and gdp plugins accordingly.
+
+commit 509503162c83ff2efe5b08cbe43e214a4f01b9b4
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Validate the buffer length in DnDFileList::FromCPClipboard()
+    
+    Check that the supplied buffer is large enough for the file list header,
+    and that the path lengths in the header do not exceed what fits in the
+    buffer, before the data is used.
+
+commit d7e5623b621764e19dac51adb24b9398bfe6d63a
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Keep the vmbackup state allocated until a pending freeze task completes
+    
+    In the vmbackup state machine, when a script error occurs while a freeze
+    task is still pending, defer the transition to the idle state so that the
+    backup state is not released until the freeze task has completed.
+
+commit 20492b6474f42b9ffcbb7eacd0e50ad4f819d9b3
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Validate the buffer length in DnDFileList::AttributesFromCPClipboard()
+    
+    Check that the supplied buffer is large enough for the attribute list
+    header, and that the attribute count in the header does not exceed what
+    fits in the buffer, before the data is used.
+
+commit 5e6404bf2c02d29091ad429163d16d2868fc1f64
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Limit the total data read for a VGAuth request
+    
+    Enforce a maximum total size for a single VGAuth request. The limit is
+    smaller for requests on the public pipe than for requests on a user's
+    private pipe. Requests exceeding the limit are rejected.
+
+commit c58384ae48b3e08f2399e88758326f9209444542
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Check the user name length and characters when parsing VGAuth requests
+    
+    Validate the user name in VGAuth service requests at request parsing time.
+    On POSIX systems, limit the maximum user name length so that the user's
+    private pipe path fits within UNIX_PATH_MAX. Move the UNIX_PATH_MAX
+    definition to VGAuthProto.h so that it is shared.
+
+commit 36d2226d34d3337d7ff01d60e12867baec23dd40
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Change to common source file not applicable to open-vm-tools.
+
+commit 2d58d8cd477547e073dd121479b0b70d34e618f8
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Change to common header file not applicable to open-vm-tools.
+
+commit a336475a702404180ecec112a78844aa4d0d08f4
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Sun Nov 29 21:18:10 2026 -0800
+
+    Set the tools version for open-vm-tools 13.1.10 release.
+
+commit 5637625665e2e40a1b734c404ff3f77813333718
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:11 2026 -0800
+
+    Enable follow symlinks for the HGFS guest root share
+    
+    Set the HGFS_SHARE_FOLLOW_SYMLINKS config option on the hard-coded root
+    share so that it honors symbolic links by default. Also allocate the share
+    structure with calloc() so that all fields are zero-initialized.
+
+commit 80021e4185af2347a464cf4786126d75c7a062dd
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:11 2026 -0800
+
+    Validate script arguments for quiesced snapshot scripts
+    
+    Add VMTools_IsSafeScriptArg() to validate the script argument passed to
+    the quiesced snapshot scripts. If the argument is not valid, the script is
+    not run and a warning is logged.
+
+commit d91d55e99eaacef6d6aa7732f812d2e0cd7e0d60
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:11 2026 -0800
+
+    [componentMgr] salt-minion - update integration script to version 2026.05.08
+    
+    svtminion:
+    New release (2026.05.08) of the salt-minion integration script.
+    o Validate the values supplied for the --source and --minionversion
+      options, and exit with code 126 if a value is invalid.
+    o Use only the first word following the --source and --minionversion
+      options as the option value.
+    o Update the usage text to document the new exit code.
+
+commit 66174c17eaf0cdb6a692ae3353b882c85a1f5e9b
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:11 2026 -0800
+
+    Change to common source files not applicable to open-vm-tools.
+
+commit 273db3acede4aead88a391364f61e9b4df386457
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    [componentMgr] salt-minion - update integration script to version 2026.05.01
+    
+    svtminion:
+    New release (2026.05.01) of the salt-minion integration script.
+    o When 'latest' or a four-digit major version (for example 3006) is
+      requested, select only the newest generally available (GA) onedir
+      release. Prerelease directories are no longer selected implicitly and
+      must be requested by their exact directory name (for example 3008.0rc1).
+    o Return an error when no matching GA version is found.
+    o Update the usage text to describe the version selection behavior.
+
+commit f84d0c1c1ed90b4b4f1a5c32fbcec9c6e6fcc5b9
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Improve certificate chain verification in VGAuth
+    
+    Update the certificate verification callback and the trust store setup so
+    that certificate chains are verified against the certificates in the alias
+    store.
+    
+    Raise the minimum OpenSSL version checked by configure.ac from 1.0.1 to
+    1.0.2, which is required by this change.
+
+commit 835da2888630151b1231921c38af78efc0ff79b3
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Harden SAML signature verification in VGAuth
+    
+    Tighten the validation of the signature and the elements it covers when
+    verifying SAML bearer tokens.
+
+commit ead6293ad9ece85a6176b948b06643970b932682
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Update the XML parse options used by VGAuth
+    
+    Pass XML_PARSE_NO_XXE to xmlReadMemory() when built with libxml2 2.13 or
+    later, and remove the XML_PARSE_DTDLOAD and XML_PARSE_DTDATTR options.
+
+commit 7863faaea04721294905e5e7e05363522ba6f799
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Use the correct destination array index in GuestInfoConvertNicInfotoNicInfoV1
+    
+    In GuestInfoConvertNicInfoToNicInfoV1, when copying IP addresses from a source
+    array to a destination array, index the destination array by the number of
+    IP addresses copied to it so far instead of by the number of IP addresses
+    processed from the source array. These can differ because only IPV4 addresses
+    are copied from the source; IPV6 addresses are skipped over.
+
+commit fbb81cc58cedc4c0d5659b50cc901fdafcb563a0
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Remove unused VIX_BACKDOORCOMMAND_RUN_PROGRAM
+    
+    Removed unused code associated with VIX_BACKDOORCOMMAND_RUN_PROGRAM
+    as part of related code cleanup.
+
+commit 8451e6cd95a0cf5d93c3b866f0ce087c17a5dbe7
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    VGAuth code cleanup of unused codepath PARSE_WITH_OPTIONS in saml-xmlsec1.c
+    
+    Clean up the code path under the PARSE_WITH_OPTIONS flag in saml-xmlsec1.c,
+    as it is unused, and always add the XML_PARSE_NONET option to xmlReadMemory
+    to ensure secure token validation without network access.
+
+commit da31435809c8fb4619b46b6e6c3afe3482f4bbc7
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Verify vmx connection remote VMCI context ID.
+    
+    Added a check in the VMX connect callback to verify that the remote VMCI
+    context ID of an incoming connection matches VMCI_HOST_CONTEXT_ID (2)
+    before accepting it as the VMX connection.
+
+commit c28db6e6faffb1238030e09a1c2cec757e0ed1d9
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Bump svtminion integration script to release version 2026.03.13
+
+commit 6e407a291995c0b01b15628ba25c902776d786d2
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Add a privileged connection check for host-verified SAML token requests in VGAuth
+    
+    Reject SAML bearer token validation requests that are marked as
+    host-verified unless they are received on a privileged connection. A
+    rejected request is logged and fails with a permission denied error.
+
+commit d65c6ec322e10a9d5b8a90a1c017a7105c6351fe
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Change to common header file not applicable to open-vm-tools.
+
+commit d74c80b50987ab9c174c6085ddf11e60aa5d3ce7
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Fri Nov 27 02:51:10 2026 -0800
+
+    Change to common header file not applicable to open-vm-tools.
+
+commit 50cede15e10a21ab919f5ad2961ae0a1840a1911
+Author: Kruti Pendharkar <kp025370@broadcom.com>
+Date:   Wed May 13 21:59:48 2026 -0700
+
+    Update ChangeLog with the open-vm-tools 13.1.0 release marker
+
 commit dfab3d6e3d7f1c0678e57194e28f1cfee23f5787
 Author: Kruti Pendharkar <kp025370@broadcom.com>
 Date:   Wed May 13 21:57:01 2026 -0700
