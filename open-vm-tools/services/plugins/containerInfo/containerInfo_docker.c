@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2021 VMware, Inc. All rights reserved.
+ * Copyright (c) 2021-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -27,7 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "containerInfoInt.h"
-#include "jsmn.h"
+#include "jsmn_decl.h"
 #include <curl/curl.h>
 #include "vm_assert.h"
 
