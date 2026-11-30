@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2011-2016,2019,2022 VMware, Inc. All rights reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -37,6 +38,7 @@
 #include <signal.h>
 #include "VGAuthInt.h"
 #include "VGAuthLog.h"
+#include "VGAuthProto.h"
 
 
 /*
@@ -59,12 +61,6 @@ VGAuth_NetworkConnect(VGAuthContext *ctx)
    int fd;
    int ret;
    struct sockaddr_un sockaddr;
-   /*
-    * For some reason, this is simply hardcoded in sys/un.h
-    */
-#ifndef UNIX_PATH_MAX
-#define UNIX_PATH_MAX   108
-#endif
 
    sockaddr.sun_family = AF_UNIX;
 
