@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2006-2022 VMware, Inc. All rights reserved.
+ * Copyright (c) 2006-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -63,7 +64,10 @@ using namespace ImgCustCommon;
 // timeout value in tools.conf.
 #define MAX_TIMEOUT_WAIT_FOR_CLOUDINIT_DONE 1800
 
+/* Temporary directory allocated for the current deployment session. */
+static char *g_tempDir = NULL;
 static char *DeployPkgGetTempDir(void);
+static gboolean DeployPkgIsPathInTempDir(const char *pkgPath);
 
 
 /*
@@ -257,6 +261,9 @@ DeployPkg_TcloBegin(RpcInData *data)   // IN
    g_debug("DeployPkgTcloBegin got call\n");
 
    if (tempDir) {
+      /* Free any previously allocated directory */
+      free(g_tempDir);
+      g_tempDir = strdup(tempDir);
       static char resultBuffer[FILE_MAXPATH];
 
       Str_Strcpy(resultBuffer, tempDir, sizeof resultBuffer);
@@ -350,7 +357,7 @@ DeployPkgExecDeploy(ToolsAppCtx *ctx,   // IN: app context
 
    /* Attempt to delete the package file and tempdir. */
    g_debug("Deleting file %s\n", pkgNameStr);
-   if (File_Unlink(pkgNameStr) == 0) {
+   if (File_UnlinkNoFollow(pkgNameStr) == 0) {
       char *vol, *dir, *path;
       File_SplitName(pkgNameStr, &vol, &dir, NULL);
       path = Str_Asprintf(NULL, "%s%s", vol, dir);
@@ -364,6 +371,93 @@ DeployPkgExecDeploy(ToolsAppCtx *ctx,   // IN: app context
    } else {
       g_warning("Unable to delete the file: %s\n", pkgNameStr);
    }
+}
+
+
+/*
+ *-----------------------------------------------------------------------------
+ *
+ * DeployPkgIsPathInTempDir --
+ *
+ *    Validate if the given package path is located inside the temporary
+ *    directory.
+ *
+ * Results:
+ *    TRUE if the path is in the temp dir, FALSE otherwise.
+ *
+ * Side effects:
+ *    None.
+ *
+ *-----------------------------------------------------------------------------
+ */
+
+static gboolean
+DeployPkgIsPathInTempDir(const char *pkgPath)
+{
+   gboolean isInside = FALSE;
+   char *resolvedPkgPath;
+   char *resolvedTempDir;
+
+   if (pkgPath == NULL || g_tempDir == NULL ||
+       pkgPath[0] == '\0' || g_tempDir[0] == '\0') {
+      g_warning("%s: Missing or empty package path or temporary directory\n",
+                __FUNCTION__);
+      return FALSE;
+   }
+
+#ifdef _WIN32
+   resolvedPkgPath = _fullpath(NULL, pkgPath, 0);
+   resolvedTempDir = _fullpath(NULL, g_tempDir, 0);
+#else
+   resolvedPkgPath = realpath(pkgPath, NULL);
+   resolvedTempDir = realpath(g_tempDir, NULL);
+#endif
+
+   if (resolvedPkgPath == NULL || resolvedTempDir == NULL ||
+       resolvedPkgPath[0] == '\0' || resolvedTempDir[0] == '\0') {
+      g_warning("%s: Failed to resolve path '%s' or temp dir '%s'\n",
+                __FUNCTION__, pkgPath, g_tempDir);
+      goto exit;
+   }
+
+   size_t dirLen = strlen(resolvedTempDir);
+   size_t pathLen = strlen(resolvedPkgPath);
+
+   /* Ensure resolvedTempDir ends with SEP for direct prefix comparison */
+   if (resolvedTempDir[dirLen - 1] != DIRSEPS[0]) {
+      char *temp = Str_Asprintf(NULL, "%s%s", resolvedTempDir, DIRSEPS);
+      if (temp == NULL) {
+         g_warning("%s: Failed to append separator to temp dir\n",
+                   __FUNCTION__);
+         goto exit;
+      }
+      free(resolvedTempDir);
+      resolvedTempDir = temp;
+      dirLen++;
+   }
+
+#ifdef _WIN32
+   if (pathLen > dirLen &&
+       _strnicmp(resolvedPkgPath, resolvedTempDir, dirLen) == 0) {
+#else
+   if (pathLen > dirLen &&
+       strncmp(resolvedPkgPath, resolvedTempDir, dirLen) == 0) {
+#endif
+      isInside = TRUE;
+      g_debug("%s: Path '%s' is inside temp dir '%s'\n",
+              __FUNCTION__, pkgPath, g_tempDir);
+   } else {
+      g_warning("%s: Path '%s' (real: '%s') is not inside "
+                "temp dir '%s' (real: '%s')\n",
+                __FUNCTION__, pkgPath, resolvedPkgPath,
+                g_tempDir, resolvedTempDir);
+   }
+
+exit:
+   free(resolvedPkgPath);
+   free(resolvedTempDir);
+
+   return isInside;
 }
 
 
@@ -389,6 +483,7 @@ DeployPkg_TcloDeploy(RpcInData *data)  // IN
 {
    char *argCopy, *pkgStart, *pkgEnd, *pkgName;
    const char *white = " \t\r\n";
+   gboolean isInside;
 
    /* Set state to DEPLOYING. */
    gchar *msg;
@@ -430,6 +525,32 @@ DeployPkg_TcloDeploy(RpcInData *data)  // IN
 
       free(argCopy);
       return RPCIN_SETRETVALS(data, "failed to get package file", FALSE);
+   }
+
+   /* Now make sure the package is within the temporary directory */
+   isInside = DeployPkgIsPathInTempDir(pkgStart);
+
+   /* Free the temporary directory to ensure single-use semantics. */
+   free(g_tempDir);
+   g_tempDir = NULL;
+
+   if (!isInside) {
+      msg = g_strdup_printf("deployPkg.update.state %d %d Unauthorized "
+                            "package path",
+                            TOOLSDEPLOYPKG_DEPLOYING,
+                            TOOLSDEPLOYPKG_ERROR_DEPLOY_FAILED);
+      if (!RpcChannel_Send(ctx->rpc, msg, strlen(msg), NULL, NULL)) {
+         g_warning("%s: failed to send error code %d for state "
+                   "TOOLSDEPLOYPKG_DEPLOYING\n",
+                   __FUNCTION__,
+                   TOOLSDEPLOYPKG_ERROR_DEPLOY_FAILED);
+      }
+      g_free(msg);
+      g_warning("Package file '%s' is not in temporary "
+                "directory!!\n", pkgStart);
+
+      free(argCopy);
+      return RPCIN_SETRETVALS(data, "unauthorized package path", FALSE);
    }
 
    pkgName = Util_SafeStrdup(pkgStart);
