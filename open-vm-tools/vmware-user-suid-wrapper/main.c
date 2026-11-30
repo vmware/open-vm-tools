@@ -49,12 +49,12 @@
 #include "vmblock.h"
 #include "vmsignal.h"
 #include "wrapper.h"
+#include "vmcheck.h"
 
 #include "wrapper_version.h"
 #include "vm_version.h"
 #include "embed_version.h"
 VM_EMBED_VERSION(WRAPPER_VERSION_STRING);
-
 
 /*
  * Local functions (prototypes)
@@ -266,6 +266,9 @@ StartVMwareUser(char *const envp[])
    int i;
    size_t totalEnvSize;
    char envFdStr[32];
+   uint32 version;
+   uint32 type;
+   Bool vmOnESX = FALSE;
 
    if (!BuildExecPath(path, sizeof path)) {
       return FALSE;
@@ -321,10 +324,29 @@ StartVMwareUser(char *const envp[])
 
    close(envFd[1]);
 
-   xdgSessionType = getenv("XDG_SESSION_TYPE");
-   if (   (xdgSessionType != NULL)
-       && (strstr(xdgSessionType, "wayland") != NULL)) {
-      useWayland = TRUE;
+   /*
+    * Check if VM runs on ESXI. On ESXi, /dev/uinput is not opened, since the
+    * only use of /dev/uinput is for drag-and-drop, and on ESXi, drag-and-drop
+    * is not supported. Thus /dev/uinput is not needed on ESXi.
+    */
+   if (!VmCheck_IsVirtualWorld()) {
+      Error("VmCheck_IsVirtualWorld failed\n");
+      return FALSE;
+   }
+   if (!VmCheck_GetVersion(&version, &type)) {
+      Error("VmCheck_GetVersion failed.\n");
+      return FALSE;
+   }
+   if (type == VMX_TYPE_SCALABLE_SERVER) {
+      vmOnESX = TRUE;
+   }
+
+   if (!vmOnESX) {
+      xdgSessionType = getenv("XDG_SESSION_TYPE");
+      if ((xdgSessionType != NULL)
+          && (strstr(xdgSessionType, "wayland") != NULL)) {
+         useWayland = TRUE;
+      }
    }
 
    /*
@@ -338,7 +360,7 @@ StartVMwareUser(char *const envp[])
       blockFd = open(VMBLOCK_DEVICE, VMBLOCK_DEVICE_MODE);
    }
 
-   if (useWayland) {
+   if (!vmOnESX && useWayland) {
       uinputFd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
       if (uinputFd < 0) {
          uinputFd = open("/dev/input/uinput", O_WRONLY | O_NONBLOCK);
@@ -371,7 +393,7 @@ StartVMwareUser(char *const envp[])
       }
    }
 
-   if (useWayland) {
+   if (!vmOnESX && useWayland) {
       if (uinputFd < 0) {
          Error("could not open uinput device\n");
       } else {
