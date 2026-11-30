@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2005-2025 Broadcom. All Rights Reserved.
+ * Copyright (c) 2005-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -822,6 +822,9 @@ VMCIQueueHeader_Init(VMCIQueueHeader *qHeader, // IN/OUT:
  *      Finds available free space in a produce queue to enqueue more
  *      data or reports an error if queue pair corruption is detected.
  *
+ *      If the callers pass valid headQ/tailQ pointers in order to
+ *      avoid TOCTOU bugs, copies the head/tail.
+ *
  * Results:
  *      Free space size in bytes or an error code.
  *
@@ -834,7 +837,9 @@ VMCIQueueHeader_Init(VMCIQueueHeader *qHeader, // IN/OUT:
 static INLINE int64
 VMCIQueueHeader_FreeSpace(const VMCIQueueHeader *produceQHeader, // IN:
                           const VMCIQueueHeader *consumeQHeader, // IN:
-                          const uint64 produceQSize)             // IN:
+                          const uint64 produceQSize,             // IN:
+                          uint64 *headQ,                         // OUT:
+                          uint64 *tailQ)                         // OUT:
 {
    uint64 tail;
    uint64 head;
@@ -858,6 +863,14 @@ VMCIQueueHeader_FreeSpace(const VMCIQueueHeader *produceQHeader, // IN:
       freeSpace = head - tail - 1;
    }
 
+   if (headQ != NULL) {
+      *headQ = head;
+   }
+
+   if (tailQ != NULL) {
+      *tailQ = tail;
+   }
+
    return freeSpace;
 }
 
@@ -872,6 +885,9 @@ VMCIQueueHeader_FreeSpace(const VMCIQueueHeader *produceQHeader, // IN:
  *      then subtracts that size from the full size of the Queue so
  *      the caller knows how many bytes are ready to be dequeued.
  *
+ *      If the callers pass valid headQ pointer in order to
+ *      avoid TOCTOU bugs, copies the head.
+ *
  * Results:
  *      On success, available data size in bytes (up to MAX_INT64).
  *      On failure, appropriate error code.
@@ -885,13 +901,16 @@ VMCIQueueHeader_FreeSpace(const VMCIQueueHeader *produceQHeader, // IN:
 static INLINE int64
 VMCIQueueHeader_BufReady(const VMCIQueueHeader *consumeQHeader, // IN:
                          const VMCIQueueHeader *produceQHeader, // IN:
-                         const uint64 consumeQSize)             // IN:
+                         const uint64 consumeQSize,             // IN:
+                         uint64 *head)                          // OUT:
 {
    int64 freeSpace;
 
    freeSpace = VMCIQueueHeader_FreeSpace(consumeQHeader,
                                          produceQHeader,
-                                         consumeQSize);
+                                         consumeQSize,
+                                         head,
+                                         NULL);
    if (freeSpace < VMCI_SUCCESS) {
       return freeSpace;
    } else {
