@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2008-2024 Broadcom. All Rights Reserved.
+ * Copyright (c) 2008-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -327,6 +327,8 @@ typedef struct ToolsAppCtx {
    int               blockFD;
    /** The FD to access the uinput. -1 if no FD available. */
    int               uinputFD;
+   /** The FD to access user environment. -1 if no FD available. */
+   int               envFD;
    /** The native environment (without any VMware modifications). */
    const char      **envp;
 #endif

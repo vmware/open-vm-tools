@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2007-2016 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -36,6 +37,7 @@
 #define progname                "vmware-user"
 #define Error(fmt, args...)     fprintf(stderr, "%s: " fmt, progname, ##args);
 
+#define VMUSR_MAX_ARGS 32
 
 /*
  * XXX Document official VMware Tools releases vs. open-vm-tools and the
