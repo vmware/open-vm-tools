@@ -492,12 +492,22 @@ DnDFileList::FromCPClipboard(const void *buf,   // IN: Source buffer
    std::string relPaths;
 
    ASSERT(buf);
-   ASSERT(len);
-   if (!buf || !len) {
+   ASSERT(len >= CPFILELIST_HEADER_SIZE);
+   if (!buf || len < CPFILELIST_HEADER_SIZE) {
       return false;
    }
 
    flist = reinterpret_cast<const CPFileList *>(buf);
+
+   /*
+    * Validate the supplied relPathsLen/fulPathsLen against the actual
+    * buffer length before reading to prevent heap OOB read.
+    */
+   if ((uint64)flist->relPathsLen + flist->fulPathsLen >
+       len - CPFILELIST_HEADER_SIZE) {
+      return false;
+   }
+
    relPaths.assign(
       reinterpret_cast<const char *>(flist->filelists), flist->relPathsLen);
 
