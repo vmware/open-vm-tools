@@ -1,3 +1,14 @@
+commit ce3680dbe3849a3c07516c0f9abc8f9f8e734f98
+Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
+Date:   Tue Dec 1 04:14:23 2026 -0800
+
+    =================================================
+      open-vm-tools 13.1.10 released at this point.
+    =================================================
+    
+    Update of the ChangeLog with the final changes in preparation for
+    the open-vm-tools 13.1.10 release.
+
 commit d440bcce763ff9cf3dd3d9306995786326c77eee
 Author: Kruti Pendharkar <kruti.pendharkar@broadcom.com>
 Date:   Tue Dec 1 04:09:06 2026 -0800
