@@ -2,7 +2,7 @@
 
 A security issue in the VGAuthService in open-vm-tools has been announced by VMware in CVE-2026-123917.
 
-The issue will be fixed in an upcoming open-vm-tools release.
+The issue has been fixed in open-vm-tools 13.1.10 release.
 
 The following patch provided to the open-vm-tools community can be used to apply the security fix to previous open-vm-tools releases.
 
