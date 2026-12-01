@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2007-2017 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -491,12 +492,22 @@ DnDFileList::FromCPClipboard(const void *buf,   // IN: Source buffer
    std::string relPaths;
 
    ASSERT(buf);
-   ASSERT(len);
-   if (!buf || !len) {
+   ASSERT(len >= CPFILELIST_HEADER_SIZE);
+   if (!buf || len < CPFILELIST_HEADER_SIZE) {
       return false;
    }
 
    flist = reinterpret_cast<const CPFileList *>(buf);
+
+   /*
+    * Validate the supplied relPathsLen/fulPathsLen against the actual
+    * buffer length before reading to prevent heap OOB read.
+    */
+   if ((uint64)flist->relPathsLen + flist->fulPathsLen >
+       len - CPFILELIST_HEADER_SIZE) {
+      return false;
+   }
+
    relPaths.assign(
       reinterpret_cast<const char *>(flist->filelists), flist->relPathsLen);
 
@@ -537,12 +548,22 @@ DnDFileList::AttributesFromCPClipboard(const void *buf, // IN: Source buffer
    const CPAttributeList *alist;
 
    ASSERT(buf);
-   ASSERT(len);
-   if (!buf || !len) {
+   ASSERT(len >= URI_ATTRIBUTES_LIST_HEADER_SIZE);
+   if (!buf || len < URI_ATTRIBUTES_LIST_HEADER_SIZE) {
       return false;
    }
 
    alist = reinterpret_cast<const CPAttributeList *>(buf);
+
+   /*
+    * Validate the guest-supplied attributesLen against the actual buffer
+    * length before resizing or reading to prevent heap OOB read / unbounded
+    * allocation.
+    */
+   if (alist->attributesLen >
+       (len - URI_ATTRIBUTES_LIST_HEADER_SIZE) / sizeof(CPFileAttributes)) {
+      return false;
+   }
 
    mAttributeList.resize(alist->attributesLen);
    for (uint32 i = 0; i < alist->attributesLen; i++) {

@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2020-2024 Broadcom. All Rights Reserved.
+ * Copyright (c) 2020-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -52,7 +52,7 @@
 #include "base64.h"
 #include "util.h"
 #include "str.h"
-#include "jsmn.h"
+#include "jsmn_decl.h"
 #include "conf.h"
 
 #include "vm_version.h"

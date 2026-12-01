@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2011-2016,2019-2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -37,6 +38,17 @@
 
 /* cranks up parser debugging */
 #define VGAUTH_PROTO_TRACE 0
+
+/*
+ * Maximum size of a single request on public pipe.
+ * Only SessionRequest is allowed.
+ */
+#define VGAUTH_MAX_PUBLIC_CONN_REQUEST_SIZE   512
+
+/*
+ * Maximum size of a single request on user private pipe.
+ */
+#define VGAUTH_MAX_PRIVATE_CONN_REQUEST_SIZE   (10 * 1024 * 1024)
 
 /*
  * Request types
@@ -94,6 +106,11 @@ struct ProtoRequest {
    ProtoRequestType reqType;
 
    ProtoParseState parseState;
+
+   /*
+    * Total size of data read off the wire for this request.
+    */
+   gsize totalSize;
 
    union {
       struct {
@@ -302,13 +319,23 @@ Proto_DumpRequest(ProtoRequest *req)
       Log("userName '%s'\n", req->reqData.createTicket.userName);
       break;
    case PROTO_REQUEST_VALIDATETICKET:
+#if VGAUTH_PROTO_TRACE
       Log("ticket '%s'\n", req->reqData.validateTicket.ticket);
+#else
+      Log("validate ticket\n");
+#endif
       break;
    case PROTO_REQUEST_REVOKETICKET:
+#if VGAUTH_PROTO_TRACE
       Log("ticket '%s'\n", req->reqData.revokeTicket.ticket);
+#else
+      Log("revoke ticket\n");
+#endif
       break;
    case PROTO_REQUEST_VALIDATE_SAML_BEARER_TOKEN:
+#if VGAUTH_PROTO_TRACE
       Debug("token '%s'\n", req->reqData.validateSamlBToken.samlToken);
+#endif
       Log("username '%s'\n", req->reqData.validateSamlBToken.userName);
       Log("validate Only '%s'\n",
             req->reqData.validateSamlBToken.validateOnly ? "TRUE" : "FALSE");
@@ -712,6 +739,12 @@ Proto_TextContents(GMarkupParseContext *parseContext,
       req->reqData.sessionReq.version = atoi(val);
       break;
    case PARSE_STATE_USERNAME:
+      if (!Usercheck_UsernameIsLegal(val)) {
+         g_set_error(error, G_MARKUP_ERROR_PARSE, VGAUTH_E_INVALID_ARGUMENT,
+                     "Invalid user name (illegal characters or length) '%s'",
+                     val);
+         goto done;
+      }
       switch (req->reqType) {
       case PROTO_REQUEST_SESSION_REQ:
          SET_CHECK_DUP(req->reqData.sessionReq.userName, val);
@@ -1112,6 +1145,8 @@ ServiceProtoReadAndProcessRequest(ServiceConnection *conn)
    gsize len;
    gboolean bRet;
    GError *gErr = NULL;
+   gsize maxReqSize = conn->isPublic ? VGAUTH_MAX_PUBLIC_CONN_REQUEST_SIZE
+                                     : VGAUTH_MAX_PRIVATE_CONN_REQUEST_SIZE;
 
    /*
     * If nothing is currently being processed start a fresh one.
@@ -1141,6 +1176,17 @@ ServiceProtoReadAndProcessRequest(ServiceConnection *conn)
       if (err != VGAUTH_E_OK) {
          goto quit;
       }
+
+      if (len > maxReqSize - req->totalSize) {
+         err = VGAUTH_E_COMM;
+         Warning("%s: connection %d request size %" G_GSIZE_FORMAT " exceeds "
+                 "maximum allowed size %" G_GSIZE_FORMAT "\n",
+                 __FUNCTION__, conn->connId, req->totalSize + len, maxReqSize);
+         g_free(data);
+         goto quit;
+      }
+      req->totalSize += len;
+
 #if VGAUTH_PROTO_TRACE
       if (req->rawData) {
          req->rawData = g_strdup_printf("%s%s", req->rawData, data);
@@ -2136,6 +2182,15 @@ ServiceProtoValidateSamlBearerToken(ServiceConnection *conn,
    char *tokenStr = NULL;
    ServiceAliasInfo *ai = NULL;
 
+   if (req->reqData.validateSamlBToken.hostVerified &&
+       !ServiceNetworkIsConnectionPrivateSuperUser(conn)) {
+      Warning("%s: Unauthorized validation request for hostVerified SAML "
+              "bearer token from user %s\n",
+              __FUNCTION__, conn->userName);
+      err = VGAUTH_E_PERMISSION_DENIED;
+      goto reply;
+   }
+
    /*
     * The validate code will do argument validation.
     */
@@ -2172,6 +2227,8 @@ ServiceProtoValidateSamlBearerToken(ServiceConnection *conn,
       Debug("%s: skipping token creation\n", __FUNCTION__);
    }
 #endif
+
+reply:
    if (err != VGAUTH_E_OK) {
       Audit_Event(FALSE,
                   SU_(validate.samlBearer.fail,

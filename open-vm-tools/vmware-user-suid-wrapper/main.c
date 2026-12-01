@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2007-2018,2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -15,7 +16,6 @@
  * 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA.
  *
  *********************************************************/
-
 
 /*
  * main.c --
@@ -49,12 +49,12 @@
 #include "vmblock.h"
 #include "vmsignal.h"
 #include "wrapper.h"
+#include "vmcheck.h"
 
 #include "wrapper_version.h"
 #include "vm_version.h"
 #include "embed_version.h"
 VM_EMBED_VERSION(WRAPPER_VERSION_STRING);
-
 
 /*
  * Local functions (prototypes)
@@ -80,8 +80,7 @@ static Bool StartVMwareUser(char *const envp[]);
  *       have occurred since the last time this program ran).
  *
  *    On all platforms:
- *       Acquires the vmblock control file descriptor, drops privileges, then
- *       starts vmware-user.
+ *       Acquires the vmblock control file descriptor, then starts vmware-user.
  *
  * Results:
  *    EXIT_SUCCESS on success and EXIT_FAILURE on failure.
@@ -150,6 +149,87 @@ MaskSignals(void)
 
 
 /*
+ *-----------------------------------------------------------------------------
+ *
+ * WriteAll --
+ *
+ *      Writes len bytes from buf to fd.
+ *
+ * Results:
+ *      TRUE on success, FALSE on failure.
+ *
+ * Side effects:
+ *      None.
+ *
+ *-----------------------------------------------------------------------------
+ */
+
+static Bool
+WriteAll(int fd,
+         const void *buf,
+         size_t len)
+{
+   const char *ptr;
+   ssize_t bytesWritten;
+
+   if (buf == NULL) {
+      return FALSE;
+   }
+
+   ptr = buf;
+   while (len > 0) {
+      bytesWritten = write(fd, ptr, len);
+      if (bytesWritten == -1) {
+         if (errno == EINTR) {
+            continue;
+         }
+
+         return FALSE;
+      }
+
+      len -= bytesWritten;
+      ptr += bytesWritten;
+   }
+
+   return TRUE;
+}
+
+
+/*
+ *-----------------------------------------------------------------------------
+ *
+ * WriteEnv --
+ *
+ *      Write the environment to pipe.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      None.
+ *
+ *-----------------------------------------------------------------------------
+ */
+
+static void
+WriteEnv(int fd,
+         char *const envp[])
+{
+   int i;
+   size_t len;
+
+   for (i = 0; envp[i] != NULL; i++) {
+      len = strlen(envp[i]) + 1;
+
+      if (!WriteAll(fd, envp[i], len)) {
+         Error("could not save %s. error:%s\n", envp[i], strerror(errno));
+         return;
+      }
+   }
+}
+
+
+/*
  *----------------------------------------------------------------------------
  *
  * StartVMwareUser --
@@ -178,12 +258,45 @@ StartVMwareUser(char *const envp[])
    char uinputFdStr[8];
    int ret;
    char path[MAXPATHLEN];
-   char *argv[8];
+   char *argv[VMUSR_MAX_ARGS];
    size_t idx = 0;
    char *xdgSessionType;
    Bool useWayland = FALSE;
+   int envFd[2];
+   int i;
+   size_t totalEnvSize;
+   char envFdStr[32];
+   uint32 version;
+   uint32 type;
+   Bool vmOnESX = FALSE;
 
    if (!BuildExecPath(path, sizeof path)) {
+      return FALSE;
+   }
+
+   /* Open Pipe to send environment */
+   if (pipe(envFd) == -1) {
+      Error("pipe failed: %s\n", strerror(errno));
+      return FALSE;
+   }
+
+   /*
+    * Compute the total size of env. This is to let vmusr process know
+    * if it got the complete env.
+    */
+   totalEnvSize = 0;
+   for (i = 0; envp[i] != NULL; i++) {
+      totalEnvSize += strlen(envp[i]) + 1;
+   }
+
+   /*
+    * If this fails, there is no need to proceed further as vmusr
+    * will not know what is the actual size.
+    */
+   if (!WriteAll(envFd[1], &totalEnvSize, sizeof(totalEnvSize))) {
+      Error("write failed: %s\n", strerror(errno));
+      close(envFd[0]);
+      close(envFd[1]);
       return FALSE;
    }
 
@@ -194,18 +307,46 @@ StartVMwareUser(char *const envp[])
    pid = fork();
    if (pid == -1) {
       Error("fork failed: %s\n", strerror(errno));
+      close(envFd[0]);
+      close(envFd[1]);
       return FALSE;
    } else if (pid != 0) {
       /* Parent */
+
+      close(envFd[0]);
+      WriteEnv(envFd[1], envp);
+      close(envFd[1]);
+
       return TRUE;
    }
 
    /* Child */
 
-   xdgSessionType = getenv("XDG_SESSION_TYPE");
-   if (   (xdgSessionType != NULL)
-       && (strstr(xdgSessionType, "wayland") != NULL)) {
-      useWayland = TRUE;
+   close(envFd[1]);
+
+   /*
+    * Check if VM runs on ESXI. On ESXi, /dev/uinput is not opened, since the
+    * only use of /dev/uinput is for drag-and-drop, and on ESXi, drag-and-drop
+    * is not supported. Thus /dev/uinput is not needed on ESXi.
+    */
+   if (!VmCheck_IsVirtualWorld()) {
+      Error("VmCheck_IsVirtualWorld failed\n");
+      return FALSE;
+   }
+   if (!VmCheck_GetVersion(&version, &type)) {
+      Error("VmCheck_GetVersion failed.\n");
+      return FALSE;
+   }
+   if (type == VMX_TYPE_SCALABLE_SERVER) {
+      vmOnESX = TRUE;
+   }
+
+   if (!vmOnESX) {
+      xdgSessionType = getenv("XDG_SESSION_TYPE");
+      if ((xdgSessionType != NULL)
+          && (strstr(xdgSessionType, "wayland") != NULL)) {
+         useWayland = TRUE;
+      }
    }
 
    /*
@@ -219,7 +360,7 @@ StartVMwareUser(char *const envp[])
       blockFd = open(VMBLOCK_DEVICE, VMBLOCK_DEVICE_MODE);
    }
 
-   if (useWayland) {
+   if (!vmOnESX && useWayland) {
       uinputFd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
       if (uinputFd < 0) {
          uinputFd = open("/dev/input/uinput", O_WRONLY | O_NONBLOCK);
@@ -236,6 +377,10 @@ StartVMwareUser(char *const envp[])
    argv[idx++] = "-n";
    argv[idx++] = "vmusr";
 
+   snprintf(envFdStr, sizeof(envFdStr), "%u", envFd[0]);
+   argv[idx++] = "--envFd";
+   argv[idx++] = envFdStr;
+
    if (blockFd < 0) {
       Error("could not open %s\n", VMBLOCK_DEVICE);
    } else {
@@ -248,7 +393,7 @@ StartVMwareUser(char *const envp[])
       }
    }
 
-   if (useWayland) {
+   if (!vmOnESX && useWayland) {
       if (uinputFd < 0) {
          Error("could not open uinput device\n");
       } else {
@@ -263,7 +408,7 @@ StartVMwareUser(char *const envp[])
    }
 
    argv[idx++] = NULL;
-   CompatExec(path, argv, envp);
+   CompatExec(path, argv, NULL);
 
    /*
     * CompatExec, if successful, doesn't return.  I.e., we're here only

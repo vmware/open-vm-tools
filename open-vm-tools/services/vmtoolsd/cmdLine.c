@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2008-2025 Broadcom. All Rights Reserved.
+ * Copyright (c) 2008-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -320,6 +320,9 @@ ToolsCore_ParseCommandLine(ToolsServiceState *state,
       { "uinputFd", '\0', 0, G_OPTION_ARG_INT, &state->ctx.uinputFD,
          SU_(cmdline.uinputfd, "File descriptor for the uinput device."),
          SU_(cmdline.uinputfd.fd, "fd") },
+      { "envFd", '\0', 0, G_OPTION_ARG_INT, &state->ctx.envFD,
+         SU_(cmdline.envfd, "File descriptor for reading the process environment."),
+         SU_(cmdline.envfd.fd, "fd") },
 #endif
       { "config", 'c', 0, G_OPTION_ARG_FILENAME, &state->configFile,
          SU_(cmdline.config, "Uses the config file at the given path."),
@@ -341,6 +344,7 @@ ToolsCore_ParseCommandLine(ToolsServiceState *state,
 #if !defined(G_PLATFORM_WIN32)
    state->ctx.blockFD = -1;
    state->ctx.uinputFD = -1;
+   state->ctx.envFD = -1;
 #endif
 
    /*
@@ -426,7 +430,10 @@ ToolsCore_ParseCommandLine(ToolsServiceState *state,
       exit(ToolsCoreSignalEvent(state->name, DUMP_STATE_EVENT_NAME_FMT) ? 0 : 1);
    }
 #else
-   /* If not running the "vmusr" service, ignore the blockFd and uinputFd parameter. */
+   /*
+    * If not running the "vmusr" service, ignore the blockFd, uinputFd and
+    * envFd parameter.
+    */
    if (!TOOLS_IS_USER_SERVICE(state)) {
       if (state->ctx.blockFD >= 0) {
          close(state->ctx.blockFD);
@@ -437,6 +444,11 @@ ToolsCore_ParseCommandLine(ToolsServiceState *state,
          close(state->ctx.uinputFD);
       }
       state->ctx.uinputFD = -1;
+
+      if (state->ctx.envFD >= 0) {
+         close(state->ctx.envFD);
+      }
+      state->ctx.envFD = -1;
    }
 #endif
 

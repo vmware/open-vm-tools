@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2007-2019, 2021, 2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -155,22 +156,34 @@ VmBackupRunNextScript(VmBackupScriptOp *op)  // IN/OUT
 
    while (index >= 0 && scripts[index].path != NULL) {
       if (File_IsFile(scripts[index].path)) {
-         char *cmd;
+         char *cmd = NULL;
+         /* TRUE if run with a valid arg, or run without an arg (empty/null) */
+         Bool isSafeScriptCmd = FALSE;
 
          if (op->state->scriptArg != NULL && op->state->scriptArg[0] != '\0') {
-            cmd = Str_Asprintf(NULL, "\"%s\" %s \"%s\"", scripts[index].path,
-                               scriptOp, op->state->scriptArg);
+            if (VMTools_IsSafeScriptArg(op->state->scriptArg)) {
+               cmd = Str_Asprintf(NULL, "\"%s\" %s \"%s\"", scripts[index].path,
+                                  scriptOp, op->state->scriptArg);
+               isSafeScriptCmd = TRUE;
+            }
          } else {
             cmd = Str_Asprintf(NULL, "\"%s\" %s", scripts[index].path,
                                scriptOp);
+            isSafeScriptCmd = TRUE;
          }
+
          if (cmd != NULL) {
             host_debug("Running script: %s\n", scripts[index].path);
             guest_debug("Running script: %s\n", cmd);
             scripts[index].proc = ProcMgr_ExecAsync(cmd, NULL);
          } else {
-            g_debug("Failed to allocate memory to run script: %s\n",
-                    scripts[index].path);
+            if (isSafeScriptCmd) {
+               g_warning("Failed to allocate memory to run script: %s\n",
+                         scripts[index].path);
+            } else {
+               g_warning("Not running script: %s due to invalid scriptArg: '%s'\n",
+                         scripts[index].path, op->state->scriptArg);
+            }
             scripts[index].proc = NULL;
          }
          vm_free(cmd);

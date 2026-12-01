@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2007-2021 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -277,6 +278,10 @@ Process_RunToComplete(ProcessHandle h, unsigned long timeoutSec)
 
    close(stdout[0]);
    close(stderr[0]);
+
+   // PR 3785841, set stdoutFd and stderrFd to -1 to avoid double close
+   p->stdoutFd = -1;
+   p->stderrFd = -1;
    return PROCESS_SUCCESS;
 }
 

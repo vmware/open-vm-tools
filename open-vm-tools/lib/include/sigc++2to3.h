@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2022 VMware, Inc. All rights reserved.
+ * Copyright (c) 2022-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -37,10 +38,21 @@ namespace sigc {
 
 
 // Bridge slot syntax change
-template <typename T_ret, typename... T_args>
-class slot : public slot<T_ret(T_args...)> {
+template <typename T_ret, typename T_arg1, typename... T_args>
+class slot<T_ret, T_arg1, T_args...> : public slot<T_ret(T_arg1, T_args...)> {
 private:
-   using _true_slot = slot<T_ret(T_args...)>;
+   using _true_slot = slot<T_ret(T_arg1, T_args...)>;
+public:
+   inline slot() = default;
+   inline slot(const _true_slot& src) : _true_slot(src) {}
+   template<typename T_functor>
+   inline slot(const T_functor& func) : _true_slot(func) {}
+};
+
+template <typename T_ret>
+class slot<T_ret> : public slot<T_ret()> {
+private:
+   using _true_slot = slot<T_ret()>;
 public:
    inline slot() = default;
    inline slot(const _true_slot& src) : _true_slot(src) {}
@@ -67,8 +79,18 @@ using slot7 = slot<T_ret(T_arg1, T_arg2, T_arg3, T_arg4, T_arg5, T_arg6, T_arg7)
 
 
 // Bridge signal syntax change
-template <typename T_ret, typename... T_args>
-class signal : public signal<T_ret(T_args...)>, public trackable {
+template <typename T_ret, typename T_arg1, typename... T_args>
+class signal<T_ret, T_arg1, T_args...> : public signal<T_ret(T_arg1, T_args...)>, public trackable {
+public:
+   signal() = default;
+
+   decltype(auto) make_slot() const {
+      return mem_fun(*this, &signal::emit);
+   }
+};
+
+template <typename T_ret>
+class signal<T_ret> : public signal<T_ret()>, public trackable {
 public:
    signal() = default;
 

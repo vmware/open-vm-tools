@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2003-2021, 2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2003-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -112,10 +113,6 @@ static Bool ToolsDaemonSyncDriverThawCallback(void *clientData);
 static char *ToolsDaemonTcloGetQuotedString(const char *args,
                                             const char **endOfArg);
 
-static VixError ToolsDaemonTcloGetEncodedQuotedString(const char *args,
-                                                      const char **endOfArg,
-                                                      char **result);
-
 gboolean ToolsDaemonTcloReceiveVixCommand(RpcInData *data);
 
 #if defined(__linux__) || defined(_WIN32)
@@ -140,128 +137,6 @@ void ToolsDaemonTcloReportProgramCompleted(const char *requestName,
 #define DEFAULT_RESULT_MSG_MAX_LENGTH     1024
 
 static Bool thisProcessRunsAsRoot = FALSE;
-
-
-/*
- *-----------------------------------------------------------------------------
- *
- * FoundryToolsDaemonRunProgram --
- *
- *    Run a named program on the guest.
- *
- * Return value:
- *    TRUE on success
- *    FALSE on failure
- *
- * Side effects:
- *    None
- *
- *-----------------------------------------------------------------------------
- */
-
-gboolean
-FoundryToolsDaemonRunProgram(RpcInData *data) // IN
-{
-   VixError err;
-   char *requestName = NULL;
-   char *commandLine = NULL;
-   char *commandLineArgs = NULL;
-   char *credentialTypeStr = NULL;
-   char *obfuscatedNamePassword = NULL;
-   char *directoryPath = NULL;
-   char *environmentVariables = NULL;
-   static char resultBuffer[DEFAULT_RESULT_MSG_MAX_LENGTH];
-   Bool impersonatingVMWareUser = FALSE;
-   void *userToken = NULL;
-   ProcMgr_Pid pid = -1;
-   GMainLoop *eventQueue = ((ToolsAppCtx *)data->appCtx)->mainLoop;
-
-   /*
-    * Parse the arguments. Some of these are optional, so they
-    * may be NULL.
-    */
-   requestName = ToolsDaemonTcloGetQuotedString(data->args, &data->args);
-
-   err = ToolsDaemonTcloGetEncodedQuotedString(data->args, &data->args,
-                                               &commandLine);
-   if (err != VIX_OK) {
-      goto quit;
-   }
-
-   err = ToolsDaemonTcloGetEncodedQuotedString(data->args, &data->args,
-                                               &commandLineArgs);
-   if (err != VIX_OK) {
-      goto quit;
-   }
-
-   credentialTypeStr = ToolsDaemonTcloGetQuotedString(data->args, &data->args);
-   obfuscatedNamePassword = ToolsDaemonTcloGetQuotedString(data->args, &data->args);
-   directoryPath = ToolsDaemonTcloGetQuotedString(data->args, &data->args);
-   environmentVariables = ToolsDaemonTcloGetQuotedString(data->args, &data->args);
-
-   /*
-    * Make sure we are passed the correct arguments.
-    * Some of these arguments (like credentialTypeStr and obfuscatedNamePassword) are optional,
-    * so they may be NULL.
-    */
-   if ((NULL == requestName) || (NULL == commandLine)) {
-      err = VIX_E_INVALID_ARG;
-      goto quit;
-   }
-
-   if ((NULL != credentialTypeStr)
-         && (*credentialTypeStr)
-         && (thisProcessRunsAsRoot)) {
-      impersonatingVMWareUser = VixToolsImpersonateUserImpl(credentialTypeStr,
-                                                            VIX_USER_CREDENTIAL_NONE,
-                                                            obfuscatedNamePassword,
-                                                            &userToken);
-      if (!impersonatingVMWareUser) {
-         err = VIX_E_GUEST_USER_PERMISSIONS;
-         goto quit;
-      }
-   }
-
-   err = VixToolsRunProgramImpl(requestName,
-                                commandLine,
-                                commandLineArgs,
-                                0,
-                                userToken,
-                                eventQueue,
-                                (int64 *) &pid);
-
-quit:
-   if (impersonatingVMWareUser) {
-      VixToolsUnimpersonateUser(userToken);
-   }
-   VixToolsLogoutUser(userToken);
-
-   /*
-    * All VMXI tools commands return results that start with a VMXI error
-    * and a guest-OS-specific error.
-    */
-   Str_Sprintf(resultBuffer,
-               sizeof(resultBuffer),
-               "%"FMT64"d %d %"FMT64"d",
-               err,
-               Err_Errno(),
-               (int64) pid);
-   RPCIN_SETRETVALS(data, resultBuffer, TRUE);
-
-   /*
-    * These were allocated by ToolsDaemonTcloGetQuotedString.
-    */
-   free(requestName);
-   free(commandLine);
-   free(credentialTypeStr);
-   free(obfuscatedNamePassword);
-   free(directoryPath);
-   free(environmentVariables);
-   free(commandLineArgs);
-
-   return TRUE;
-} // FoundryToolsDaemonRunProgram
-
 
 /*
  *-----------------------------------------------------------------------------
@@ -470,48 +345,6 @@ ToolsDaemonTcloGetQuotedString(const char *args,      // IN
 
    return resultStr;
 } // ToolsDaemonTcloGetQuotedString
-
-
-/*
- *-----------------------------------------------------------------------------
- *
- * ToolsDaemonTcloGetEncodedQuotedString --
- *
- *    This is a wrapper for ToolsDaemonTcloGetQuotedString.
- *    It just decoded the string.
- *
- * Return value:
- *    Allocates the string.
- *
- * Side effects:
- *    None
- *
- *-----------------------------------------------------------------------------
- */
-
-static VixError
-ToolsDaemonTcloGetEncodedQuotedString(const char *args,      // IN
-                                      const char **endOfArg, // OUT
-                                      char **result)         // OUT
-{
-   VixError err;
-   char *rawResultStr = NULL;
-   char *resultStr = NULL;
-
-   rawResultStr = ToolsDaemonTcloGetQuotedString(args, endOfArg);
-   if (NULL == rawResultStr) {
-      err = VIX_OK;
-      goto quit;
-   }
-
-   err = VixMsg_DecodeString(rawResultStr, &resultStr);
-
-quit:
-   free(rawResultStr);
-   *result = resultStr;
-
-   return err;
-}
 
 #if defined(__linux__) || defined(_WIN32)
 

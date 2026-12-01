@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 1998-2024 Broadcom. All Rights Reserved.
+ * Copyright (c) 1998-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -842,15 +842,19 @@ GuestInfoConvertNicInfoToNicInfoV1(NicInfoV3 *info,
 
    XDRUTIL_FOREACH(i, info, nics) {
       u_int j;
+      u_int numIPs;
       uint32 maxIPs;
       GuestNicV3 *nic = XDRUTIL_GETITEM(info, nics, i);
 
+      if (i == maxNics) {
+         break;
+      }
       Str_Strcpy(infoV1->nicList[i].macAddress,
                  nic->macAddress,
                  sizeof infoV1->nicList[i].macAddress);
 
       maxIPs = MIN(nic->ips.ips_len, MAX_IPS);
-      infoV1->nicList[i].numIPs = 0;
+      numIPs = 0;
 
       XDRUTIL_FOREACH(j, nic, ips) {
          IpAddressEntry *ip = XDRUTIL_GETITEM(nic, ips, j);
@@ -860,21 +864,19 @@ GuestInfoConvertNicInfoToNicInfoV1(NicInfoV3 *info,
             continue;
          }
 
+         if (numIPs == maxIPs) {
+            break;
+         }
          if (NetUtil_InetNToP(AF_INET, typedIp->ipAddressAddr.InetAddress_val,
-                              infoV1->nicList[i].ipAddress[j],
-                              sizeof infoV1->nicList[i].ipAddress[j])) {
-            infoV1->nicList[i].numIPs++;
-            if (infoV1->nicList[i].numIPs == maxIPs) {
-               break;
-            }
+                              infoV1->nicList[i].ipAddress[numIPs],
+                              sizeof infoV1->nicList[i].ipAddress[numIPs])) {
+            numIPs++;
          }
       }
 
+      infoV1->nicList[i].numIPs = numIPs;
       if (infoV1->nicList[i].numIPs != nic->ips.ips_len) {
          g_debug("Some IP addresses were ignored for compatibility.\n");
-      }
-      if (i == maxNics) {
-         break;
       }
    }
 }

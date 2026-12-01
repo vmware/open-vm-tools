@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2011-2020 VMware, Inc. All rights reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -102,7 +103,7 @@ ServiceVerifyAndCheckTrustCertChainForSubject(int numCerts,
    char **untrustedCerts = NULL;
    int numUntrusted = 0;
    char *queryUserName = NULL;
-   char *leafCert = NULL;
+   const char *leafCert;
    gboolean foundTrusted;
    int i;
    int j;
@@ -298,21 +299,16 @@ ServiceVerifyAndCheckTrustCertChainForSubject(int numCerts,
    }
 
    /*
-    * Pull out the leaf -- it should be either the first trusted
-    * or untrusted cert
+    * leafCert is the first certificate in the chain.
+    * If it is trusted, it must be in the trusted array to support
+    * partial-chain validation in X509_verify_cert(), including the case
+    * of a single-certificate chain.
+    * If it is not trusted, it is safe to leave it in the untrusted array as
+    * X509_verify_cert() will automatically skip a duplicate, non-self-signed
+    * leaf node as a non-issuer. For an untrusted self-signed duplicate,
+    * validation will correctly fail at depth zero.
     */
-   if (g_strcmp0(pemCertChain[0], trustedCerts[0]) == 0) {
-      numTrusted--;
-      leafCert = trustedCerts[0];
-      memmove(trustedCerts, &(trustedCerts[1]), sizeof(*trustedCerts) * numTrusted);
-   /* coverity[var_deref_op] */
-   } else if (g_strcmp0(pemCertChain[0], untrustedCerts[0]) == 0) {
-      numUntrusted--;
-      leafCert = untrustedCerts[0];
-      memmove(untrustedCerts, &(untrustedCerts[1]), sizeof(*untrustedCerts) * numUntrusted);
-   } else {
-      ASSERT(0);
-   }
+   leafCert = pemCertChain[0];
 
    err = CertVerify_CertChain(leafCert,
                               numUntrusted,
@@ -358,7 +354,6 @@ done:
    }
    g_free(untrustedCerts);
 
-   g_free(leafCert);
    g_free(queryUserName);
 
    return err;

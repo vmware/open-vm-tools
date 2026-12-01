@@ -1,5 +1,5 @@
 ################################################################################
-### Copyright (c) 2007-2025 Broadcom. All Rights Reserved.
+### Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
 ### The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
 ###
 ### Configure script for building the VMware OSS Tools.
@@ -36,10 +36,10 @@
 ### Initialization
 ###
 
-TOOLS_VERSION="13.1.0"
+TOOLS_VERSION="13.1.10"
 AC_INIT(
    [open-vm-tools],
-   [13.1.0],
+   [13.1.10],
    [open-vm-tools-devel@lists.sourceforge.net])
 
 # In order to make this configure script auto-detect situations where
@@ -820,7 +820,7 @@ AC_ARG_WITH([tirpc],
    [],
    [with_tirpc=auto])
 
-# Make sure we are building with openssl 1.0.1 and above so that
+# Make sure we are building with openssl 1.0.2 and above so that
 # we use only TLSv1_2.
 
 if test "$enable_vgauth" = "yes" ; then
@@ -829,7 +829,7 @@ if test "$enable_vgauth" = "yes" ; then
                     [SSL],
                     [openssl],
                     [],
-                    [1.0.1],
+                    [1.0.2],
                     [],
                     [BIO_new_file],
                     [],

@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2016-2024 Broadcom. All Rights Reserved.
+ * Copyright (c) 2016-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -1203,6 +1203,67 @@ done:
 
 /*
  ******************************************************************************
+ * VerifyAssertionIdInReferences --                                      */ /**
+ *
+ * Verifies that the document assertion ID is included in the signature's
+ * reference list.
+ *
+ * @param[in]  doc          Parsed XML document.
+ * @param[in]  dsigCtx      Signature context.
+ *
+ * @return TRUE on success.
+ *
+ ******************************************************************************
+ */
+
+static gboolean
+VerifyAssertionIdInReferences(xmlDocPtr doc,
+                              xmlSecDSigCtxPtr dsigCtx)
+{
+   xmlSecSize i;
+   xmlSecPtrListPtr refs;
+   xmlChar *assertionId;
+   gboolean found = FALSE;
+
+   if (NULL == doc || NULL == dsigCtx) {
+      g_warning("%s: Missing assertion or signature\n", __FUNCTION__);
+      return FALSE;
+   }
+
+   assertionId = xmlGetProp(xmlDocGetRootElement(doc), "ID");
+   if (NULL == assertionId) {
+      g_warning("%s: Missing assertion ID\n", __FUNCTION__);
+      return FALSE;
+   }
+
+   refs = &dsigCtx->signedInfoReferences;
+   for (i = 0; i < xmlSecPtrListGetSize(refs); i++) {
+      xmlSecDSigReferenceCtxPtr refCtx =
+         (xmlSecDSigReferenceCtxPtr)xmlSecPtrListGetItem(refs, i);
+
+      if (refCtx != NULL && refCtx->status == xmlSecDSigStatusSucceeded) {
+         const xmlChar *uri = refCtx->uri;
+
+         if (uri == NULL || uri[0] == '\0' ||
+             (uri[0] == '#' && xmlStrEqual(&uri[1], assertionId))) {
+            found = TRUE;
+            break;
+         }
+      }
+   }
+
+   xmlFree(assertionId);
+
+   if (!found) {
+      g_warning("%s: The document assertion ID is not included in the "
+                "signature's reference list.\n", __FUNCTION__);
+   }
+   return found;
+}
+
+
+/*
+ ******************************************************************************
  * VerifySignature --                                                    */ /**
  *
  * Verifies the signature on an XML document.
@@ -1231,6 +1292,7 @@ VerifySignature(xmlDocPtr doc,
    xmlSecKeysMngrPtr mgr = NULL;
    int ret;
    int num = 0;
+   size_t i;
    gchar **certList = NULL;
    gboolean bRet;
    gboolean retCode = FALSE;
@@ -1239,24 +1301,35 @@ VerifySignature(xmlDocPtr doc,
    *certChain = NULL;
 
    /*
-    * First pull out the signature to get to the x509 cert.
+    * Array of safe reference transform and digest algorithms.
     */
-   dsigNode = xmlSecFindNode(xmlDocGetRootElement(doc),
-                             xmlSecNodeSignature, xmlSecDSigNs);
+   xmlSecTransformId safeRefTransforms[] = {
+      xmlSecTransformEnvelopedId,
+      xmlSecTransformExclC14NId,
+      xmlSecTransformSha256Id,
+      xmlSecTransformSha384Id,
+      xmlSecTransformSha512Id
+   };
+
+   /*
+    * First pull out the validly placed signature to get to the x509 cert.
+    */
+   dsigNode = xmlSecFindChild(xmlDocGetRootElement(doc),
+                              xmlSecNodeSignature, xmlSecDSigNs);
    if (NULL == dsigNode) {
       g_warning("Missing signature node\n");
       goto done;
    }
 
-   keyInfoNode = xmlSecFindNode(dsigNode, xmlSecNodeKeyInfo,
-                                xmlSecDSigNs);
+   keyInfoNode = xmlSecFindChild(dsigNode, xmlSecNodeKeyInfo,
+                                 xmlSecDSigNs);
    if (NULL == keyInfoNode) {
       g_warning("Missing KeyInfo node\n");
       goto done;
    }
 
-   x509Node = xmlSecFindNode(keyInfoNode, xmlSecNodeX509Data,
-                             xmlSecDSigNs);
+   x509Node = xmlSecFindChild(keyInfoNode, xmlSecNodeX509Data,
+                              xmlSecDSigNs);
    if (NULL == x509Node) {
       g_warning("Missing x509 node\n");
       goto done;
@@ -1309,6 +1382,19 @@ VerifySignature(xmlDocPtr doc,
       goto done;
    }
 
+   /* Only allow references to IDs within the same document or empty URI type */
+   dsigCtx->enabledReferenceUris = xmlSecTransformUriTypeSameDocument |
+                                   xmlSecTransformUriTypeEmpty;
+
+   /* Allow only safe reference transform and digest algorithms */
+   for (i = 0; i < G_N_ELEMENTS(safeRefTransforms); i++) {
+      if (xmlSecDSigCtxEnableReferenceTransform(dsigCtx, safeRefTransforms[i]) < 0) {
+         g_warning("Failed to enable only safe reference transform and digest "
+                   "algorithms\n");
+         goto done;
+      }
+   }
+
    /*
     * The vgauth service code expects the id to be "ID".  xmlSec
     * won't handle the URI ref in the signature unless we
@@ -1343,11 +1429,6 @@ VerifySignature(xmlDocPtr doc,
    }
 
    /*
-    * No need to verify the Reference explicitly because the
-    * xmlsec1 library takes care of it.
-    */
-
-   /*
     * Check status to verify the signature is correct.
     *
     * This check can fail due to build issues.  If xmlSecSize is
@@ -1367,6 +1448,10 @@ VerifySignature(xmlDocPtr doc,
       VMXLog_Log(VMXLOG_LEVEL_WARNING,
                  "%s: signature is invalid (got %d)\n", __FUNCTION__,
                  dsigCtx->status);
+      goto done;
+   }
+
+   if (!VerifyAssertionIdInReferences(doc, dsigCtx)) {
       goto done;
    }
 
@@ -1436,33 +1521,27 @@ VerifySAMLToken(const gchar *token,
    int retCode = FALSE;
    gboolean bRet;
    /*
-    * If we want to set extra options, use this path.
+    * Tell libxml to:
+    *  - substitute the entities (XML_PARSE_NOENT).
+    *  - forbid network access (XML_PARSE_NONET).
     */
-#if PARSE_WITH_OPTIONS
-   xmlParserCtxtPtr parseCtx = NULL;
+   int options = XML_PARSE_NOENT | XML_PARSE_NONET;
 
-   parseCtx = xmlCreateDocParserCtxt(token);
-
+#if (LIBXML_VERSION >= 21300)
    /*
-    * Don't allow extra stuff to be pulled off the net.
-    * The schema validation should prevent this from getting
-    * through, but it might still be nice to prevent network issues
-    * from slowing things down.
+    * Refer to bug 3660650: libxml2 2.13 introduced a new parser option,
+    * XML_PARSE_NO_XXE, which disables loading of external entities and DTDs.
+    * For libxml2 versions >= 2.13, explicitly enable this option to disable
+    * such loading.
+    * For libxml2 versions < 2.13, where the XML_PARSE_NO_XXE option is not
+    * supported, xmlsec1 prevents the external entity loading by overriding
+    * libxml2's default external entity loader.
     */
-   xmlCtxtUseOptions(parseCtx, XML_PARSE_NONET);
-   doc = xmlCtxtReadMemory(parseCtx,
-                           token,
-                           strlen(token),
-                           NULL, NULL, 0);
-#else
-   /*
-    * Tell libxml to substitute the entities (XML_PARSE_NOENT).
-    * Tell libxml to load the external DTD (XML_PARSE_DTDLOAD).
-    * Tell libxml to add default attributes from the DTD (XML_PARSE_DTDATTR).
-    */
-   doc = xmlReadMemory(token, (int)strlen(token), NULL, NULL,
-                       XML_PARSE_NOENT | XML_PARSE_DTDATTR | XML_PARSE_DTDLOAD);
+   options |= XML_PARSE_NO_XXE;
 #endif
+
+   doc = xmlReadMemory(token, (int)strlen(token), NULL, NULL,
+                       options);
    if ((NULL == doc) || (xmlDocGetRootElement(doc) == NULL)) {
       g_warning("Failed to parse document\n");
       goto done;
@@ -1501,11 +1580,6 @@ VerifySAMLToken(const gchar *token,
 
    retCode = TRUE;
 done:
-#if PARSE_WITH_OPTIONS
-   if (NULL != parseCtx) {
-      xmlFreeParserCtxt(parseCtx);
-   }
-#endif
    if (!retCode && (NULL != subject)) {
       g_free(*subject);
       *subject = NULL;

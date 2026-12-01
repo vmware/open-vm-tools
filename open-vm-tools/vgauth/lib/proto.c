@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2012-2017, 2019-2021, 2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2012-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -257,7 +258,11 @@ Proto_DumpReply(ProtoReply *reply)
       }
       break;
    case PROTO_REPLY_CREATETICKET:
+#if VGAUTH_PROTO_TRACE
       printf("ticket '%s'\n", reply->replyData.createTicket.ticket);
+#else
+      printf("create ticket\n");
+#endif
       break;
    case PROTO_REPLY_VALIDATETICKET:
       printf("username: '%s'\n", reply->replyData.validateTicket.userName);

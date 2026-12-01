@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 1998-2024 Broadcom. All Rights Reserved.
+ * Copyright (c) 1998-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -1868,29 +1868,33 @@ File_CreateDirectoryHierarchy(const char *pathName,   // IN:
 }
 
 
+#if defined(_WIN32) || !FILE_HAVE_OPENAT || !defined(VMX86_TOOLS)
 /*
- *----------------------------------------------------------------------
+ *-----------------------------------------------------------------------
  *
- * FileDeleteDirectoryTree --
+ * FileDeleteDirectoryTreeByPath --
  *
- *      Deletes the specified directory tree. If filesystem errors are
- *      encountered along the way, the function will continue to delete what
- *      it can but will return FALSE. If contentOnly is TRUE it does not
- *      delete the directory itself.
+ *    Deletes the specified directory tree by re-resolving pathName at
+ *    each level (lstat + recurse-by-name). Used on Windows, on POSIX
+ *    platforms lacking openat() (!FILE_HAVE_OPENAT).
+ *
+ *    if filesystem errors are encountered along the way, the function
+ *    will continue to delete what it can but will return FALSE. If
+ *    contentOnly is TRUE it doesn't delete the directory itself.
  *
  * Results:
- *      TRUE   the entire tree was deleted or didn't exist
- *      FALSE  otherwise.
+ *    TRUE  the entire tree was deleted or didn't exist
+ *    FALSE otherwise
  *
  * Side effects:
- *      Deletes the directory tree from disk.
+ *    Deletes the directory tree from disk.
  *
- *----------------------------------------------------------------------
+ *------------------------------------------------------------------------
  */
 
 static INLINE Bool
-FileDeleteDirectoryTree(const char *pathName,  // IN: directory to delete
-                        Bool contentOnly)      // IN: Content only or not
+FileDeleteDirectoryTreeByPath(const char *pathName, // IN: directory to delete
+                              Bool contentOnly)     // IN: Content only or not
 {
    int i;
    int numFiles;
@@ -1943,7 +1947,7 @@ FileDeleteDirectoryTree(const char *pathName,  // IN: directory to delete
          switch (statbuf.st_mode & S_IFMT) {
          case S_IFDIR:
             /* Directory, recurse */
-            if (!FileDeleteDirectoryTree(curPath, FALSE)) {
+            if (!FileDeleteDirectoryTreeByPath(curPath, FALSE)) {
                fileError = Err_Errno();
             }
             break;
@@ -2008,6 +2012,39 @@ FileDeleteDirectoryTree(const char *pathName,  // IN: directory to delete
 
    return fileError == 0;
 }
+#endif
+
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * FileDeleteDirectoryTree --
+ *
+ *      Deletes the specified directory tree. If filesystem errors are
+ *      encountered along the way, the function will continue to delete what
+ *      it can but will return FALSE. If contentOnly is TRUE it does not
+ *      delete the directory itself.
+ *
+ * Results:
+ *      TRUE   the entire tree was deleted or didn't exist
+ *      FALSE  otherwise.
+ *
+ * Side effects:
+ *      Deletes the directory tree from disk.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static INLINE Bool
+FileDeleteDirectoryTree(const char *pathName,  // IN: directory to delete
+                        Bool contentOnly)      // IN: Content only or not
+{
+#if defined(_WIN32) || !FILE_HAVE_OPENAT
+   return FileDeleteDirectoryTreeByPath(pathName, contentOnly);
+#else
+   return FileDeleteDirectoryTreeNoFollow(pathName, contentOnly);
+#endif
+}
 
 
 /*
@@ -2061,6 +2098,7 @@ File_DeleteDirectoryTree(const char *pathName)  // IN: directory to delete
 {
    return FileDeleteDirectoryTree(pathName, FALSE);
 }
+
 
 /*
  *-----------------------------------------------------------------------------

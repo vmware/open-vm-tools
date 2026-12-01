@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2008-2025 Broadcom. All Rights Reserved.
+ * Copyright (c) 2008-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -207,6 +207,9 @@ GArray *
 VMTools_WrapArray(gconstpointer data,
                   guint elemSize,
                   guint count);
+
+gboolean
+VMTools_IsSafeScriptArg(const gchar *arg);
 
 G_END_DECLS
 

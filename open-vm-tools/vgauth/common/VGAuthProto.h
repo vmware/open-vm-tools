@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2011-2016,2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -66,6 +67,16 @@
 #define  SUPERUSER_NAME "system"
 #else
 #define  SUPERUSER_NAME "root"
+#endif
+
+#ifndef _WIN32
+/*
+ * Maximum length (including nul) of a UNIX domain socket path.
+ * For some reason, this is simply hardcoded in sys/un.h
+ */
+#ifndef UNIX_PATH_MAX
+#define UNIX_PATH_MAX   108
+#endif
 #endif
 
 

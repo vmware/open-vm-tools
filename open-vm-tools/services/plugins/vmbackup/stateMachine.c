@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (c) 2007-2021, 2023 VMware, Inc. All rights reserved.
+ * Copyright (c) 2007-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -769,6 +770,17 @@ VmBackupAsyncCallback(void *clientData)
       break;
 
    case VMBACKUP_MSTATE_SCRIPT_ERROR:
+#if !defined(_WIN32)
+      /*
+       * If there's a pending freeze task, defer state transition to
+       * VMBACKUP_MSTATE_IDLE, so that gBackupState remains allocated until
+       * after the freeze task completes.
+       */
+      if (gBackupState->freezeStatus == VMBACKUP_FREEZE_PENDING) {
+         break;
+      }
+      /* FALLTHROUGH */
+#endif
    case VMBACKUP_MSTATE_COMPLETE_WAIT:
       /* Next state is "idle". */
       gBackupState->machineState = VMBACKUP_MSTATE_IDLE;

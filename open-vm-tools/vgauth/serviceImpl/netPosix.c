@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2011-2025 Broadcom. All Rights Reserved.
+ * Copyright (c) 2011-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -122,13 +122,6 @@ ServiceNetworkListen(ServiceConnection *conn,            // IN/OUT
    struct stat stbuf;
    uid_t uid;
    gid_t gid;
-
-   /*
-    * For some reason, this is simply hardcoded in sys/un.h
-    */
-#ifndef UNIX_PATH_MAX
-#define UNIX_PATH_MAX   108
-#endif
 
    ASSERT(strlen(conn->pipeName) < UNIX_PATH_MAX);
 

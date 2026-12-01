@@ -1,5 +1,5 @@
 /*********************************************************
- * Copyright (c) 2006-2025 Broadcom. All Rights Reserved.
+ * Copyright (c) 2006-2026 Broadcom. All Rights Reserved.
  * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -23,6 +23,9 @@
  *      Interface to Posix-specific file functions.
  */
 
+#if defined(__linux__)
+#define _GNU_SOURCE /* for *at() calls */
+#endif
 #include <sys/types.h> /* Needed before sys/vfs.h with glibc 2.0 --hpreg */
 
 #if defined(__FreeBSD__)
@@ -132,6 +135,32 @@ struct WalkDirContextImpl {
 /* Long path chunk growth size */
 #define FILE_PATH_GROW_SIZE 1024
 
+/*
+ *----------------------------------------------------------------------------
+ *
+ * SetErrorIfUnset --
+ *
+ *    Sets *err to the current errno, but only if *err is not already set.
+ *    Used to preserve the first error encountered across a sequence of
+ *    fallible operations.
+ *
+ * Results:
+ *    None
+ *
+ * Side effects:
+ *    None
+ *
+ *----------------------------------------------------------------------------
+ */
+
+static inline void
+SetErrorIfUnset(Err_Number *err) // IN/OUT: pointer to Err_Number variable
+{
+   if (*err == 0) {
+      *err = Err_Errno();
+   }
+}
+
 
 /*
  *-----------------------------------------------------------------------------
@@ -155,6 +184,342 @@ FileRemoveDirectory(const char *pathName)  // IN:
 {
    return (Posix_Rmdir(pathName) == -1) ? errno : 0;
 }
+
+
+#if FILE_HAVE_OPENAT
+typedef struct {
+   DIR   *dp;    /* owns the directory fd. */
+   int   fd;     /* dirfd(dp), cached; valid untill closedir(). */
+   char  *name;  /* Name within the parent frame;NULL for root. */
+   Bool  failed; /* Something under this directory survived. */
+} FileDeleteDirFrame;
+
+/*
+ *--------------------------------------------------------------------------
+ *
+ * FileIsDirectoryAt --
+ *
+ *    Determines whether entry, a child of the directory identified by dirFD,
+ *    is itself a directory. Uses d_type when the filesystem populates it;
+ *    falls back to fstatat() otherwise.
+ *
+ * Results:
+ *    TRUE  entry is directory
+ *    FALSE entry is not a directory or an error occurred
+ *
+ * Side effects:
+ *    None
+ *
+ *--------------------------------------------------------------------------
+ */
+
+static Bool
+FileIsDirectoryAt(int dirFD,                    // IN
+                  const struct dirent *entry)   // IN
+{
+   ASSERT(entry != NULL);
+   ASSERT(dirFD >= 0);
+
+   /*
+    * Not all filesystems have full support for returning the file
+    * type in d_type
+   */
+#if FILE_DIRENT_HAVE_D_TYPE
+   if (entry->d_type != DT_UNKNOWN) {
+      return (entry->d_type == DT_DIR);
+   }
+#endif
+   {
+      struct stat statbuf;
+
+      if (fstatat(dirFD, entry->d_name, &statbuf, AT_SYMLINK_NOFOLLOW) != 0) {
+         return FALSE;
+      }
+      return S_ISDIR(statbuf.st_mode);
+   }
+}
+
+
+/*
+ * O_CLOEXEC is not available on very old toolchains (gcc-4.4.3/glibc-2.5)
+ * Falling back to 02000000 on Linux,
+ * 0x00100000 on FreeBSD and 0 on other platforms is a safe choice.
+ */
+#if !defined(O_CLOEXEC)
+#  if defined(__linux__)
+#     define O_CLOEXEC 02000000
+#  elif defined(__FreeBSD__)
+#     define O_CLOEXEC 0x00100000
+#  else
+#     define O_CLOEXEC 0
+#  endif
+#endif
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * FileDeleteDirectoryTreeByFD --
+ *
+ *      Deletes the specified directory tree using file descriptor.
+ *      If filesystem errors are encountered along the way,
+ *      the function will continue to delete what it can
+ *      but will return FALSE.
+ *
+ * Results:
+ *      TRUE   the entire tree was deleted or didn't exist
+ *      FALSE  otherwise.
+ *
+ * Side effects:
+ *      fd passed as argument will be closed, regardless of result.
+ *
+ *----------------------------------------------------------------------
+ */
+
+Bool
+FileDeleteDirectoryTreeByFD(int dirFD)  // IN
+{
+   FileDeleteDirFrame *stack;
+   unsigned int depth;
+   unsigned int capacity = 32;
+   Bool result = TRUE;
+   DIR *dp;
+   Err_Number saveError = 0;
+
+   dp = fdopendir(dirFD);
+   if (dp == NULL) {
+      saveError = Err_Errno();
+      close(dirFD);
+      Err_SetErrno(saveError);
+      return FALSE;
+   }
+
+   stack = Util_SafeCalloc(capacity, sizeof *stack);
+   stack[0].dp = dp;
+   stack[0].fd = dirFD;
+   depth = 1;
+
+   while (depth > 0) {
+      FileDeleteDirFrame *top = &stack[depth - 1];
+      struct dirent *entry;
+      int childFd = -1;
+      char *childName = NULL;
+
+      for (;;) {
+         Bool isDir;
+         errno = 0;
+         entry = readdir(top->dp);
+
+         if (entry == NULL) {
+            if (errno != 0) {
+               top->failed = TRUE;
+               result = FALSE;
+               SetErrorIfUnset(&saveError);
+               Log(LGPFX" %s: readdir failed: %s \n",
+                   __FUNCTION__, Err_Errno2String(errno));
+            }
+            break;
+         }
+         if (strcmp(entry->d_name, ".") == 0 ||
+             strcmp(entry->d_name, "..") == 0) {
+            continue;
+         }
+
+         errno = 0;
+         isDir = FileIsDirectoryAt(top->fd, entry);
+
+         if (!isDir) {
+            if (errno != 0) {
+               if (errno != ENOENT) {
+                  result = FALSE;
+                  SetErrorIfUnset(&saveError);
+                  Log(LGPFX" %s: fstatat on '%s' failed: %s\n",
+                      __FUNCTION__, entry->d_name, Err_Errno2String(errno));
+               }
+               continue;
+            }
+            if (unlinkat(top->fd, entry->d_name, 0) != 0 &&
+                errno != ENOENT) {
+               result = FALSE;
+               SetErrorIfUnset(&saveError);
+               Log(LGPFX" %s: unlinkat on '%s' failed: %s\n",
+                   __FUNCTION__, entry->d_name, Err_Errno2String(errno));
+            }
+            continue;
+         }
+
+         childFd = openat(top->fd, entry->d_name,
+                          O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC);
+         if (childFd == -1) {
+            if (errno != ENOENT) {
+               top->failed = TRUE;
+               result = FALSE;
+               SetErrorIfUnset(&saveError);
+               Log(LGPFX" %s: openat on '%s' failed: %s\n",
+                   __FUNCTION__, entry->d_name, Err_Errno2String(errno));
+
+               if (errno == EMFILE || errno == ENFILE || errno == ENOMEM) {
+                  break;
+               }
+            }
+            continue;
+         }
+
+         childName = Util_SafeStrdup(entry->d_name);
+         break;
+      }
+
+      if (childFd != -1) {
+         DIR *childDp = fdopendir(childFd);
+         if (childDp == NULL) {
+            top->failed = TRUE;
+            result = FALSE;
+            SetErrorIfUnset(&saveError);
+            Log(LGPFX" %s: fdopendir on '%s' failed: %s\n",
+               __FUNCTION__, childName, Err_Errno2String(errno));
+            close(childFd);
+            Posix_Free(childName);
+            continue;
+         }
+         if (depth == capacity) {
+            capacity *= 2;
+            stack = Util_SafeRealloc(stack, capacity * sizeof *stack);
+         }
+         stack[depth].dp = childDp;
+         stack[depth].fd = childFd;
+         stack[depth].name = childName;
+         stack[depth].failed = FALSE;
+         depth++;
+         continue;
+      }
+
+      closedir(top->dp);
+      depth--;
+
+      if (depth > 0) {
+         FileDeleteDirFrame *parent = &stack[depth - 1];
+         if (top->failed) {
+            parent->failed = TRUE;
+         } else if (unlinkat(parent->fd, top->name, AT_REMOVEDIR) != 0 &&
+                    errno != ENOENT) {
+            parent->failed = TRUE;
+            result = FALSE;
+            SetErrorIfUnset(&saveError);
+            Log(LGPFX" %s: unlinkat(rmdir) on '%s' failed: %s\n",
+               __FUNCTION__, top->name, Err_Errno2String(errno));
+         }
+      }
+
+      Posix_Free(top->name);
+   }
+
+   Posix_Free(stack);
+   Err_SetErrno(saveError);
+   return result;
+}
+
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * FileDeleteDirectoryTreeNoFollow --
+ *
+ *    Deletes the specified directory using fd-relative operations
+ *    (openat/unlinkat) with O_NOFOLLOW at every level, so a directory
+ *    swapped for a symlink mid-walk is refused rather than followed.
+ *    Requires FILE_HAVE_OPENAT.
+ *
+ *    if filesystem errors are encountered along the way, the function
+ *    will continue to delete what it can but will return FALSE. If
+ *    contentOnly is TRUE it doesn't delete the directory itself.
+ *
+ * Results:
+ *    TRUE  the entire tree was deleted or didn't exists
+ *    FALSE otherwise
+ *
+ * Side effects:
+ *    Deletes the directory tree from disk.
+ *
+ *--------------------------------------------------------------------------
+ */
+
+Bool
+FileDeleteDirectoryTreeNoFollow(const char *pathName, // IN: directory to delete
+                                Bool contentOnly)     // IN: Content only or not
+{
+   int fd;
+   int parentFd;
+   char *strippedPath = File_StripSlashes(pathName);
+   char *parentDir = NULL;
+   char *baseName = NULL;
+   char *baseNameLocal = NULL;
+   Err_Number fileError = 0;
+   Bool retval = FALSE;
+
+   File_SplitName(strippedPath, NULL, &parentDir, &baseName);
+   Posix_Free(strippedPath);
+
+   if (Unicode_IsEmpty(baseName)) {
+      /*
+       * The stripped path has no base component, so pathName was
+       * either empty or nothing but slashes ("/", "//", ...).
+       */
+      fileError = Unicode_IsEmpty(pathName) ? 0 : EBUSY;
+      retval = (fileError == 0);
+      goto exit;
+   }
+
+   if (strcmp(baseName, ".") == 0 || strcmp(baseName, "..") == 0) {
+      fileError = EINVAL;
+      goto exit;
+   }
+
+   if (Unicode_IsEmpty(parentDir)) {
+      Posix_Free(parentDir);
+      parentDir = Unicode_Duplicate(".");
+   }
+
+   baseNameLocal = Unicode_GetAllocBytes(baseName, STRING_ENCODING_DEFAULT);
+   if (baseNameLocal == NULL) {
+      fileError = UNICODE_CONVERSION_ERRNO;
+      goto exit;
+   }
+   parentFd = Posix_Open(parentDir, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
+
+   if (parentFd == -1) {
+      fileError = Err_Errno();
+      retval = (fileError == ENOENT || fileError == ENOTDIR);
+      goto exit;
+   }
+
+   fd = openat(parentFd, baseNameLocal,
+               O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+   if (fd == -1) {
+      fileError = Err_Errno();
+      close(parentFd);
+      retval = (fileError == ENOENT);
+      goto exit;
+   }
+
+   if (!FileDeleteDirectoryTreeByFD(fd)) {
+      fileError = Err_Errno();
+   }
+
+   if (!contentOnly && fileError == 0 &&
+       unlinkat(parentFd, baseNameLocal, AT_REMOVEDIR) != 0) {
+      fileError = Err_Errno();
+   }
+
+   close(parentFd);
+   retval = (fileError == 0);
+
+exit:
+   Posix_Free(parentDir);
+   Posix_Free(baseName);
+   Posix_Free(baseNameLocal);
+   Err_SetErrno(fileError);
+   return retval;
+}
+#endif
 
 
 /*

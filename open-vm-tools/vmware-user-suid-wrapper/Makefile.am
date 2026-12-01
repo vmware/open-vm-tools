@@ -25,7 +25,12 @@ vmware_user_suid_wrapper_SOURCES += main.c
 vmware_user_suid_wrapper_SOURCES += wrapper-@TARGET_OS@.c
 
 vmware_user_suid_wrapper_LDADD =
+vmware_user_suid_wrapper_LDADD += ../lib/vmCheck/libVmCheck.la
+vmware_user_suid_wrapper_LDADD += ../lib/backdoor/libBackdoor.la
 vmware_user_suid_wrapper_LDADD += ../lib/vmSignal/libVmSignal.la
+vmware_user_suid_wrapper_LDADD += ../lib/misc/libMisc.la
+vmware_user_suid_wrapper_LDADD += ../lib/stubs/libStubs.la
+vmware_user_suid_wrapper_LDADD += ../lib/string/libString.la
 
 desktopfile = vmware-user.desktop
 desktopfilesrc = $(top_srcdir)/vmware-user-suid-wrapper/vmware-user.desktop.in

@@ -1,5 +1,6 @@
 /*********************************************************
- * Copyright (C) 2008-2017 VMware, Inc. All rights reserved.
+ * Copyright (c) 2008-2026 Broadcom. All Rights Reserved.
+ * The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -23,6 +24,7 @@
  * shared library.
  */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,6 +70,47 @@ VMTools_WrapArray(gconstpointer data,
    array->len = count;
 
    return array;
+}
+
+
+/**
+ * Function to check if the command arg is safe for windows PowerShell/bat
+ * scripts or Linux Shell scripts.
+ *
+ * @param[in]  arg    The command arg to check; NULL terminated.
+ *
+ * @return TRUE if the arg is safe string, FALSE otherwise.
+ */
+
+gboolean
+VMTools_IsSafeScriptArg(const gchar *arg)
+{
+   int i;
+   unsigned char c;
+
+   /* This is not expected to be called, keep it for safety */
+   if (arg == NULL || arg[0] == '\0') {
+      return FALSE;
+   }
+
+   for (i = 0; arg[i] != '\0'; i++) {
+      c = (unsigned char)arg[i];
+      /* utf8 chars > 127 are safe, as there are no escape chars */
+      if (c > 127) {
+          continue;
+      }
+      /* alpha or numeric characters [a-zA-Z0-9] */
+      if (isalnum(c)) {
+          continue;
+      }
+      /* safe punctuation and space characters [_-.: ] */
+      if (strchr("_-.: ", c) != NULL) {
+         continue;
+      }
+      return FALSE;
+   }
+
+   return TRUE;
 }
 
 
