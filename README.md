@@ -2,7 +2,7 @@
 
 A security issue in open-vm-tools has been announced by VMware in security advisory [VMSA-2026-0011](https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626).
 
-The issue will be fixed in an upcoming open-vm-tools release.
+The issue has been fixed in open-vm-tools 13.1.10 release.
 
 The following patches provided to the open-vm-tools community can be used to apply the security fix to previous open-vm-tools releases.
 
