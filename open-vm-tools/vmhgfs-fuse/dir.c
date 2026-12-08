@@ -213,6 +213,51 @@ out:
 }
 
 
+int
+HgfsDirClose(HgfsHandle handle)
+{
+   HgfsReq *req;
+   HgfsOp opUsed;
+   int result;
+
+   req = HgfsGetNewRequest();
+   if (req == NULL) {
+      return -ENOMEM;
+   }
+
+retry:
+   opUsed = gState->sessionEnabled ? HGFS_OP_SEARCH_CLOSE_V3 :
+                                    hgfsVersionSearchClose;
+   if (opUsed == HGFS_OP_SEARCH_CLOSE_V3) {
+      HgfsRequestSearchCloseV3 *request = HgfsGetRequestPayload(req);
+
+      request->search = handle;
+      request->reserved = 0;
+      req->payloadSize = sizeof *request + HgfsGetRequestHeaderSize();
+   } else {
+      HgfsRequestSearchClose *request;
+
+      request = (HgfsRequestSearchClose *)HGFS_REQ_PAYLOAD(req);
+      request->search = handle;
+      req->payloadSize = sizeof *request;
+   }
+   HgfsPackHeader(req, opUsed);
+
+   result = HgfsSendRequest(req);
+   if (result == 0) {
+      result = HgfsStatusConvertToLinux(HgfsGetReplyStatus(req));
+      if (result == -EPROTO && opUsed == HGFS_OP_SEARCH_CLOSE_V3 &&
+          !gState->sessionEnabled) {
+         hgfsVersionSearchClose = HGFS_OP_SEARCH_CLOSE;
+         goto retry;
+      }
+   }
+
+   HgfsFreeRequest(req);
+   return result;
+}
+
+
 /*
  *----------------------------------------------------------------------
  *
