@@ -387,6 +387,7 @@ hgfs_readdir(const char *path,          //IN: path to a directory
 {
    char *abspath = NULL;
    int res = 0;
+   int closeResult;
    HgfsHandle fileHandle = HGFS_INVALID_HANDLE;
 
    LOG(4, ("Entry(path = %s, @ %#"FMT64"x)\n", path, offset));
@@ -400,8 +401,11 @@ hgfs_readdir(const char *path,          //IN: path to a directory
       goto exit;
    }
 
-   fi->fh = fileHandle;
    res = HgfsReaddir(fileHandle, buf, filler);
+   closeResult = HgfsDirClose(fileHandle);
+   if (res == 0) {
+      res = closeResult;
+   }
 
 exit:
    LOG(4, ("Exit(%d)\n", res));

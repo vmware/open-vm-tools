@@ -120,6 +120,9 @@ int
 HgfsDirOpen(const char* path, HgfsHandle* handle);
 
 int
+HgfsDirClose(HgfsHandle handle);
+
+int
 HgfsReaddir(HgfsHandle handle,
             void *dirent,
             fuse_fill_dir_t filldir);
