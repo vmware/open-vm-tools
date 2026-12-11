@@ -62,6 +62,43 @@ static const char*  LINUXCAB_STRERR[] = {
 
 static LogFunction sLog = DefaultLog;
 
+/*
+ * Returns non-zero if path contains a ".." component (with '/' or
+ * '\\' as separators). Component-wise check, so names like
+ * "my..file" or "..hidden" are not false positives.
+ *
+ * SetupPath() is called with the full joined path
+ * (destDirectory + "/" + cabFilename), so absolute paths are
+ * legitimate here and must NOT be rejected. Only traversal
+ * components are unsafe.
+ */
+static int
+PathHasTraversal(const char *path)
+{
+   const char *p = path;
+
+   while (*p) {
+      const char *start;
+      size_t len;
+
+      while (*p == '/' || *p == '\\') {
+         p++;
+      }
+      if (!*p) {
+         break;
+      }
+      start = p;
+      while (*p && *p != '/' && *p != '\\') {
+         p++;
+      }
+      len = (size_t)(p - start);
+      if (len == 2 && start[0] == '.' && start[1] == '.') {
+         return 1;
+      }
+   }
+   return 0;
+}
+
 // .....................................................................................
 
 /**
@@ -116,6 +153,17 @@ MspackWrapper_SetLogger(LogFunction log)
 unsigned int
 SetupPath (char* path) {
    char* token;
+
+   /*
+    * Reject path traversal. A crafted CAB entry such as
+    * ../../../../etc/cron.d/pwn would otherwise cause mkdir()
+    * and extraction to escape destDirectory. This mirrors the
+    * fix cabextract applied in v1.1 for the same bug class.
+    */
+   if (PathHasTraversal(path)) {
+      sLog(log_error, "SetupPath: rejecting unsafe path '%s'", path);
+      return LINUXCAB_ERROR;
+   }
 
    // walk through the path (it employs in string replacement)
    for (token = path; *token; ++token) {
@@ -179,6 +227,19 @@ ExtractFile (struct mscab_decompressor* deflator,
    // copy it into a string as SetupPath will do an in place text manipulation
    char fileName[strlen(file->filename)+1];
    strcpy(fileName, file->filename);
+
+   /*
+    * Validate the CAB entry name before joining it to destDirectory.
+    * Entries must be relative and must not contain ".." components.
+    * This is the primary traversal check; the check in SetupPath()
+    * is defense-in-depth on the joined path.
+    */
+   if (fileName[0] == '/' || fileName[0] == '\\' ||
+       PathHasTraversal(fileName)) {
+      sLog(log_error, "ExtractFile: rejecting unsafe CAB entry '%s'",
+           fileName);
+      return LINUXCAB_ERROR;
+   }
 
    // add the target directory to the file path
    sz = strlen(destDirectory)+ 1 + strlen(fileName)+ 1;
