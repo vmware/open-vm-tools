@@ -788,7 +788,7 @@ CertVerify_CheckSignatureUsingCert(VGAuthHashAlg hash,
 {
    VGAuthError err;
    X509 *cert;
-   X509_PUBKEY *x509PubKey;
+   const X509_PUBKEY *x509PubKey;
    EVP_PKEY *publicKey;
 
    cert = CertStringToX509(pemCert);
@@ -919,12 +919,12 @@ done:
 
 static X509 *
 FindCert(GList *cList,
-         X509_NAME *val,
+         const X509_NAME *val,
          int checkSubj)
 {
    GList *l;
    X509 *c;
-   X509_NAME *v;
+   const X509_NAME *v;
 
    l = cList;
    while (l != NULL) {
@@ -969,8 +969,8 @@ CertVerify_CheckForUnrelatedCerts(int numCerts,
    GList *rawList = NULL;
    X509 *baseCert;
    X509 *curCert;
-   X509_NAME *subject;
-   X509_NAME *issuer;
+   const X509_NAME *subject;
+   const X509_NAME *issuer;
 
    /* common single cert case; nothing to do */
    if (numCerts == 1) {
