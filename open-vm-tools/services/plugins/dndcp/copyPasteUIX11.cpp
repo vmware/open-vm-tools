@@ -394,22 +394,14 @@ CopyPasteUIX11::LocalGetFileRequestCB(Gtk::SelectionData& sd,        // IN:
    g_debug("%s: Got paste request, target is %s\n", __FUNCTION__,
          sd.get_target().c_str());
 
-   if (mHGGetFileStatus != DND_FILE_TRANSFER_NOT_STARTED) {
-      /*
-       * On KDE (at least), we can see this multiple times, so ignore if
-       * we are already getting files.
-       */
-      g_debug("%s: GetFiles already started, returning uriList [%s]\n",
-              __FUNCTION__, mHGCopiedUriList.c_str());
-      sd.set(sd.get_target().c_str(), mHGCopiedUriList.c_str());
-      return;
-   } else {
-      utf::string str;
+   /*
+    * Perform the one-time file transfer setup only once for this clipboard.
+    * Different clipboard targets requested for the same file list must share
+    * the staging directory and transfer, but each target needs its own URI
+    * list format.
+    */
+   if (mHGGetFileStatus == DND_FILE_TRANSFER_NOT_STARTED) {
       utf::string hgStagingDir;
-      utf::string stagingDirName;
-      utf::string pre;
-      utf::string post;
-      size_t index = 0;
 
       hgStagingDir = utf::CopyAndFree(DnD_CreateStagingDirectory());
       g_debug("%s: Getting files. Staging dir: %s", __FUNCTION__,
@@ -440,50 +432,68 @@ CopyPasteUIX11::LocalGetFileRequestCB(Gtk::SelectionData& sd,        // IN:
       }
 
       mHGStagingDir = hgStagingDir;
+   }
 
-      /* Provide URIs for each path in the guest's file list. */
-      if (FCP_TARGET_INFO_GNOME_COPIED_FILES == info) {
-         mHGCopiedUriList = "copy\n";
-         pre = FCP_GNOME_LIST_PRE;
-         post = FCP_GNOME_LIST_POST;
-      } else if (FCP_TARGET_INFO_URI_LIST == info) {
-         pre = DND_URI_LIST_PRE_KDE;
-         post = DND_URI_LIST_POST;
-      } else if (FCP_TARGET_INFO_NAUTILUS_FILES == info) {
-         mHGCopiedUriList =
-            utf::string(FCP_TARGET_MIME_NAUTILUS_FILES) + "\ncopy\n";
-         pre = FCP_GNOME_LIST_PRE;
-         post = FCP_GNOME_LIST_POST;
-      } else {
-         g_debug("%s: Unknown request target: %s\n", __FUNCTION__,
-               sd.get_target().c_str());
-         sd.set(sd.get_target().c_str(), "");
-         return;
-      }
+   /* Regenerate the URI list in the format requested by this target. */
+   mHGCopiedUriList = "";
 
-      /* Provide path within vmblock file system instead of actual path. */
-      stagingDirName = GetLastDirName(hgStagingDir);
+   utf::string str;
+   utf::string pre;
+   utf::string post;
+   size_t index = 0;
+
+   /* Provide URIs for each path in the guest's file list. */
+   if (FCP_TARGET_INFO_GNOME_COPIED_FILES == info) {
+      mHGCopiedUriList = "copy\n";
+      pre = FCP_GNOME_LIST_PRE;
+      post = FCP_GNOME_LIST_POST;
+   } else if (FCP_TARGET_INFO_URI_LIST == info) {
+      pre = DND_URI_LIST_PRE_KDE;
+      post = DND_URI_LIST_POST;
+   } else if (FCP_TARGET_INFO_NAUTILUS_FILES == info) {
+      mHGCopiedUriList =
+         utf::string(FCP_TARGET_MIME_NAUTILUS_FILES) + "\ncopy\n";
+      pre = FCP_GNOME_LIST_PRE;
+      post = FCP_GNOME_LIST_POST;
+   } else {
+      g_debug("%s: Unknown request target: %s\n", __FUNCTION__,
+            sd.get_target().c_str());
+      sd.set(sd.get_target().c_str(), "");
+      return;
+   }
+
+   /* Provide path within vmblock file system instead of actual path. */
+   {
+      utf::string stagingDirName = GetLastDirName(mHGStagingDir);
+
+      /*
+       * GetNextPath() escapes special characters in its input in place.
+       * Iterate over a copy so mHGFCPData stays unchanged for subsequent
+       * target requests.
+       */
+      utf::utf8string pathList = mHGFCPData;
+
       if (0 == stagingDirName.bytes()) {
          g_debug("%s: Can not get staging directory name\n", __FUNCTION__);
          sd.set(sd.get_target().c_str(), "");
          return;
       }
 
-      while ((str = GetNextPath(mHGFCPData, index).c_str()).bytes() != 0) {
+      while ((str = GetNextPath(pathList, index).c_str()).bytes() != 0) {
          g_debug("%s: Path: %s", __FUNCTION__, str.c_str());
          mHGCopiedUriList += pre;
          if (mBlockAdded) {
             mHGCopiedUriList += mBlockCtrl->blockRoot;
             mHGCopiedUriList += DIRSEPS + stagingDirName + DIRSEPS + str + post;
          } else {
-            mHGCopiedUriList += DIRSEPS + hgStagingDir + DIRSEPS + str + post;
+            mHGCopiedUriList += DIRSEPS + mHGStagingDir + DIRSEPS + str + post;
          }
       }
+   }
 
-      /* Nautilus does not expect FCP_GNOME_LIST_POST after the last uri. See bug 143147. */
-      if (FCP_TARGET_INFO_GNOME_COPIED_FILES == info) {
-         mHGCopiedUriList.erase(mHGCopiedUriList.size() - 1, 1);
-      }
+   /* Nautilus does not expect FCP_GNOME_LIST_POST after the last uri. See bug 143147. */
+   if (FCP_TARGET_INFO_GNOME_COPIED_FILES == info) {
+      mHGCopiedUriList.erase(mHGCopiedUriList.size() - 1, 1);
    }
 
    if (0 == mHGCopiedUriList.bytes()) {
