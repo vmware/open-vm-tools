@@ -63,8 +63,10 @@ ErrErrno2String(Err_Number errorNumber, // IN
 {
    char *p;
 
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__) && defined(__GLIBC__)
    p = strerror_r(errorNumber, buf, bufSize);
+#elif defined(__linux__) && !defined(__ANDROID__)
+   p = strerror_r(errorNumber, buf, bufSize) == 0 ? buf : strerror(errorNumber);
 #else
    p = strerror(errorNumber);
 #endif
