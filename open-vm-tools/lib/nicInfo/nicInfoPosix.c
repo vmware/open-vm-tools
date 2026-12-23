@@ -62,6 +62,10 @@
 #include <arpa/nameser.h>
 #include <resolv.h>
 
+#if !HAVE_DECL_RES_NINIT || !HAVE_DECL_RES_NCLOSE
+# undef USE_RESOLVE
+#endif
+
 #ifdef __linux__
 #   include <net/if.h>
 #endif
