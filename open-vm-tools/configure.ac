@@ -1152,6 +1152,7 @@ AC_CHECK_FUNCS(
 
 AC_CHECK_FUNCS([ecvt])
 AC_CHECK_FUNCS([fcvt])
+AC_CHECK_DECLS([res_ninit, res_nclose], [], [], [[#include <resolv.h>]])
 
 AC_CHECK_FUNC([mkdtemp], [have_mkdtemp=yes])
 
